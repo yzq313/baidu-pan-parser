@@ -257,8 +257,10 @@ const VIEW_TITLES = { parser: '链接解析', guide: '使用指南' };
 function switchView(view) {
   state.currentView = view;
   $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.view === view));
+  $$('.mobile-tab').forEach((n) => n.classList.toggle('active', n.dataset.view === view));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
-  $('toolbarTitle').textContent = VIEW_TITLES[view] || '';
+  const t = $('toolbarTitle');
+  if (t) t.textContent = VIEW_TITLES[view] || '';
 }
 
 /* ---------------- 解析 ---------------- */
@@ -473,6 +475,7 @@ async function checkHealth() {
 
 function bindEvents() {
   $$('.nav-item').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
+  $$('.mobile-tab').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
   $('parseBtn').addEventListener('click', doParse);
   $('batchBtn').addEventListener('click', batchCreateLinks);
   $('shareUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') doParse(); });

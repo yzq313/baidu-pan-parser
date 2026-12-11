@@ -1282,27 +1282,303 @@ kbd {
 }
 
 /* ---------- 响应式 ---------- */
+
+/* 手机端顶部导航条（默认隐藏） */
+.mobile-nav {
+  display: none;
+}
+
 @media (max-width: 720px) {
   :root {
-    --sidebar-w: 60px;
+    --toolbar-h: 48px;
   }
-  .brand-text,
-  .nav-item span:not(.nav-badge),
-  .nav-group-label,
-  .footer-status {
+
+  body {
+    font-size: 14px;
+  }
+
+  /* 布局从侧边栏改为上下结构 */
+  .app {
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .sidebar {
     display: none;
   }
-  .nav-item {
-    justify-content: center;
+
+  /* 顶部导航：品牌 + 视图切换 */
+  .mobile-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    padding: 10px 14px;
+    background: rgba(250, 250, 252, 0.88);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 0.5px solid var(--border-light);
+    position: sticky;
+    top: 0;
+    z-index: 100;
   }
-  .sidebar-brand {
-    justify-content: center;
-    padding: 4px 0 14px;
+
+  .mobile-nav .brand-logo {
+    width: 24px;
+    height: 24px;
   }
+
+  .mobile-nav .mobile-title {
+    font-size: 14.5px;
+    font-weight: 650;
+    letter-spacing: -0.2px;
+    flex: 1;
+  }
+
+  .mobile-nav .mobile-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 7px 13px;
+    border-radius: 17px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-nav .mobile-tab.active {
+    background: var(--blue);
+    color: #fff;
+  }
+
+  /* 主区铺满 */
+  .main {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .toolbar {
+    display: none;
+  }
+
   .content {
-    padding: 16px;
+    padding: 14px 14px 90px;
+    -webkit-overflow-scrolling: touch;
   }
+
+  /* 卡片：更大圆角与触控间距 */
+  .card {
+    padding: 16px;
+    border-radius: var(--radius-lg);
+    margin-bottom: 14px;
+  }
+
+  /* 输入控件：44px 触控高度 */
+  .input,
+  .select {
+    padding: 11px 12px;
+    font-size: 16px; /* >=16px 防 iOS 聚焦自动放大 */
+    border-radius: var(--radius-md);
+  }
+
+  .textarea {
+    font-size: 13px;
+    min-height: 100px;
+  }
+
+  .field {
+    margin-bottom: 15px;
+  }
+
+  .field-label {
+    font-size: 12.5px;
+    margin-bottom: 6px;
+  }
+
+  /* 按钮：44px 高度，易点按 */
+  .btn {
+    padding: 11px 16px;
+    font-size: 14.5px;
+    border-radius: var(--radius-md);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn-lg {
+    padding: 13px 18px;
+    font-size: 15px;
+  }
+
+  .btn-sm {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
   .row {
     flex-direction: column;
+    gap: 10px;
+  }
+
+  .row .field.grow + .field.grow,
+  .row > .field {
+    width: 100%;
+  }
+
+  /* 卡密横幅：纵向堆叠 */
+  .card-gate {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .gate-right {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .gate-right .btn {
+    flex: 1;
+  }
+
+  /* 步骤条压缩 */
+  .step {
+    font-size: 11px;
+    padding: 0;
+  }
+
+  .step-num {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+
+  .step-line {
+    width: 12px;
+    margin: 0 5px;
+  }
+
+  /* 文件列表行 */
+  .file-list .file-row {
+    padding: 11px 10px;
+  }
+
+  /* 统计条：两列 */
+  .stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 9px;
+  }
+
+  .stat {
+    padding: 12px 13px;
+  }
+
+  .stat-value {
+    font-size: 19px;
+  }
+
+  /* 账号网格：单列 */
+  .account-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* 模态框：贴底弹层样式 */
+  .modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .modal {
+    max-width: 100%;
+    max-height: 92vh;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    animation: modalSheet 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  @keyframes modalSheet {
+    from {
+      opacity: 0.6;
+      transform: translateY(40px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .modal-body {
+    padding: 16px 18px;
+  }
+
+  .modal-foot {
+    padding: 12px 18px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .modal-foot .btn {
+    flex: 1;
+  }
+
+  /* 结果/日志区域 */
+  .result-box,
+  .log-list {
+    max-height: 300px;
+  }
+
+  /* 底部状态上移为内联提示 */
+  .sidebar-footer {
+    display: none;
+  }
+
+  /* 链接与代码不换行溢出 */
+  .mono,
+  code {
+    word-break: break-all;
+  }
+}
+
+/* 平板等中屏微调 */
+@media (max-width: 860px) and (min-width: 721px) {
+  :root {
+    --sidebar-w: 200px;
+  }
+
+  .content {
+    padding: 18px;
+  }
+
+  .account-grid {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
+}
+
+/* 手机横屏矮窗口 */
+@media (max-height: 480px) {
+  .modal {
+    max-height: 94vh;
+  }
+
+  .modal-body {
+    padding: 12px 18px;
+  }
+}
+
+/* 触控设备：去除 hover 依赖 */
+@media (hover: none) {
+  .nav-item:hover,
+  .btn:hover {
+    background: inherit;
+  }
+
+  .nav-item.active:hover {
+    background: var(--bg-active);
+  }
+
+  .btn-primary:hover {
+    background: var(--blue-hover);
   }
 }

@@ -1,9 +1,11 @@
 /**
  * 百度 share/wxlist 响应解析单元测试
  * 验证文件列表从嵌套的 data 字段中正确提取（历史 bug：只读顶层导致永远 0 个文件）
- * 运行: node test/wxlist-response.test.js
+ * 运行: BP_SHARE_CACHE_TTL_MS=0 node test/wxlist-response.test.js（关缓存，避免用例间污染）
  */
-import { fetchShareList } from '../server/baidu/parser.js';
+// 注意：必须动态 import——静态 import 会被提升到 env 设置之前，导致缓存开关失效
+process.env.BP_SHARE_CACHE_TTL_MS = '0';
+const { fetchShareList } = await import('../server/baidu/parser.js');
 
 let pass = 0;
 let fail = 0;

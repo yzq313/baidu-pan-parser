@@ -128,8 +128,10 @@ const VIEW_TITLES = {
 function switchView(view) {
   state.currentView = view;
   $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.view === view));
+  $$('.mobile-tab').forEach((n) => n.classList.toggle('active', n.dataset.view === view));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
-  $('toolbarTitle').textContent = VIEW_TITLES[view] || '';
+  const t = $('toolbarTitle');
+  if (t) t.textContent = VIEW_TITLES[view] || '';
   if (view === 'overview') loadOverview();
   if (view === 'accounts') loadAccounts();
   if (view === 'cards') loadCards();
@@ -770,6 +772,7 @@ function bindEvents() {
   $('logoutBtn').addEventListener('click', doLogout);
 
   $$('.nav-item').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
+  $$('.mobile-tab').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
 
   $('refreshBtn').addEventListener('click', () => { switchView(state.currentView); toast('已刷新'); });
 

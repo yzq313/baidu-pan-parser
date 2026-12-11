@@ -56,6 +56,194 @@
 .link { color: var(--blue); text-decoration: none; cursor: pointer; }
 .link:hover { text-decoration: underline; }
 
+/* ==========================  手机端自适应（≤720px） ========================== */
+
+/* 后台移动端底部标签栏（styles.css 的 mobile-nav 在后台改用底部样式） */
+@media (max-width: 720px) {
+  .mobile-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    order: 10;
+    z-index: 300;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-bottom: none;
+    border-top: 0.5px solid var(--border-light);
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .mobile-nav .brand-logo,
+  .mobile-nav .mobile-title {
+    display: none;
+  }
+
+  .mobile-nav .mobile-tab {
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 10.5px;
+    padding: 5px 2px;
+    border-radius: 10px;
+  }
+
+  .mobile-nav .mobile-tab.active {
+    background: transparent;
+    color: var(--blue);
+  }
+
+  /* 主区域给底栏留空间 */
+  .content {
+    padding-bottom: 72px;
+  }
+
+  /* 登录页 */
+  .login-screen {
+    padding: 16px;
+    align-items: flex-start;
+    padding-top: 12vh;
+  }
+
+  .login-card {
+    max-width: 100%;
+  }
+
+  .login-body,
+  .login-brand {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  /* 统计条 2 列 */
+  .stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 9px;
+  }
+
+  .stat {
+    padding: 12px 13px;
+  }
+
+  .stat-value {
+    font-size: 19px;
+  }
+
+  /* 账号网格单列 */
+  .account-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .account-actions {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .account-actions .btn {
+    flex: 1 1 30%;
+    min-width: 88px;
+  }
+
+  /* 卡片头部按钮换行：标题独占一行，按钮组换行排布 */
+  .card > div[style*="display:flex"] {
+    flex-wrap: wrap;
+  }
+
+  .card > div[style*="display:flex"] > .card-title {
+    width: 100% !important;
+    flex: none !important;
+    margin-bottom: 8px !important;
+    white-space: normal !important;
+  }
+
+  .card > div[style*="display:flex"] .btn {
+    margin-top: 0;
+  }
+
+  .card > div[style*="display:flex"] > .card-title + .btn,
+  .card > div[style*="display:flex"] .btn {
+    flex: 1 1 auto;
+  }
+
+  /* 解析记录表：减小最小宽度并给横滑提示 */
+  .record-table {
+    min-width: 640px;
+    font-size: 12px;
+  }
+
+  .record-table th,
+  .record-table td {
+    padding: 8px 10px;
+  }
+
+  .record-table-wrap {
+    position: relative;
+    margin-top: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* 卡密列表行 */
+  .card-row,
+  .cardlist-row {
+    padding: 12px 10px;
+  }
+
+  /* 批量操作栏吸底 */
+  .bulk-bar {
+    position: sticky;
+    bottom: 66px;
+    z-index: 50;
+  }
+
+  /* 结果/日志区 */
+  .result-box {
+    max-height: 220px;
+  }
+
+  .log-list {
+    max-height: 320px;
+  }
+
+  .kv-list .kv-row {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  /* 设置/表单页：卡片内行式布局改为可换行横向排布，field.grow 约占一半 */
+  .card .row {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .card .row > .field.grow {
+    flex: 1 1 46%;
+  }
+}
+
+/* 手机横屏：还原顶栏布局 */
+@media (max-width: 720px) and (orientation: landscape) {
+  .mobile-nav {
+    flex-direction: row;
+  }
+
+  .mobile-nav .mobile-title {
+    display: block;
+    font-size: 13px;
+  }
+}
+
+/* 触屏：主按钮高亮态 */
+@media (hover: none) {
+  .btn:active {
+    transform: scale(0.98);
+  }
+
+  .mobile-tab:active {
+    background: var(--bg-active);
+  }
+}
+
 /* ---------- 账号自动识别提示 ---------- */
 .probe-result {
   margin-top: 8px;
