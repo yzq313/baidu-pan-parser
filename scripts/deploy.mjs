@@ -1,14 +1,10 @@
 /**
  * 一键部署：上传 tar -> 解压 -> npm install -> pm2 启动 -> 健康检查
  * 凭据走环境变量：BP_SSH_HOST / BP_SSH_PORT / BP_SSH_USER / BP_SSH_PASS
- * 部署成功后自动发布 GitHub Release
  */
-import { execFileSync, exec } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { Client } from 'ssh2';
-import { promisify } from 'node:util';
-
-const execAsync = promisify(exec);
 
 const cfg = {
   host: process.env.BP_SSH_HOST,
@@ -61,59 +57,11 @@ localTar();
 
 const conn = new Client();
 conn.on('ready', async () => {
-  // 备份目录
-  const BACKUP_DIR = `${REMOTE_DIR}.backup`;
-  
   try {
     console.log('已连接服务器，开始部署…');
 
-    // 部署失败时的回滚函数
-    const rollback = async (failureStep) => {
-      console.error(`\n⚠️  ${failureStep}，准备回滚到上一版本...`);
-      
-      // 停止当前进程
-      const stopCmd = `pm2 delete baidu-pan-parser 2>/dev/null; true`;
-      await run(conn, stopCmd);
-      
-      // 恢复备份目录
-      const restoreCmd = `
-        if [ -d "${BACKUP_DIR}" ]; then
-          rm -rf "${REMOTE_DIR}"
-          mv "${BACKUP_DIR}" "${REMOTE_DIR}"
-          echo "备份已恢复"
-        else
-          echo "警告: 无可用备份"
-        fi
-      `;
-      const r = await run(conn, restoreCmd);
-      console.log(`\n===== 回滚操作 =====`);
-      console.log(r.out.trim() || '(无输出)');
-      
-      // 重启服务
-      const restartCmd = `cd "${REMOTE_DIR}" && PORT=${APP_PORT} pm2 start server/index.js --name baidu-pan-parser --time && pm2 save 2>&1 | tail -1`;
-      const r2 = await run(conn, restartCmd, 60000);
-      console.log(`\n===== 重启服务 =====`);
-      console.log(r2.out.trim() || '(无输出)');
-      
-      console.log('✅ 回滚完成，服务已恢复到上一版本');
-    };
-
     let r = await run(conn, `mkdir -p ${REMOTE_DIR} && echo ok`);
     if (r.code !== 0) throw new Error(`创建目录失败: ${r.out}`);
-
-    // 1️⃣ 先备份当前版本
-    console.log('\n📦 备份当前版本...');
-    const backupCmd = `
-      if [ -d "${REMOTE_DIR}" ] && [ -f "${REMOTE_DIR}/package.json" ]; then
-        rm -rf "${BACKUP_DIR}" 2>/dev/null || true
-        cp -r "${REMOTE_DIR}" "${BACKUP_DIR}"
-        echo "✅ 备份完成"
-      else
-        echo "⚠️ 首次部署，无需备份"
-      fi
-    `;
-    const backupResult = await run(conn, backupCmd);
-    console.log(backupResult.out.trim());
 
     await sftpUpload(conn, TAR, `${REMOTE_DIR}/deploy.tar.gz`);
     console.log('tar 上传完成');
@@ -132,41 +80,11 @@ conn.on('ready', async () => {
       console.log(`\n===== ${label} (exit=${r.code}) =====`);
       console.log(r.out.trim().slice(0, 600) || '(无输出)');
       if (r.code !== 0 && !label.includes('自启')) {
-        await rollback(`${label}失败`);
-        throw new Error(`${label} 失败，已自动回滚到上一版本`);
+        throw new Error(`${label} 失败`);
       }
     }
 
     console.log(`\n部署完成: http://${cfg.host}:${APP_PORT}`);
-
-    // 部署成功后清理备份（保留最近一次备份）
-    try {
-      const cleanupCmd = `if [ -d "${BACKUP_DIR}" ]; then rm -rf "${BACKUP_DIR}" && echo "旧备份已清理"; else echo "无备份可清理"; fi`;
-      await run(conn, cleanupCmd);
-    } catch (e) {
-      // 忽略清理失败
-    }
-
-    // 部署成功后自动发布 GitHub Release
-    try {
-      console.log('\n📦 自动发布 GitHub Release...');
-      const { spawn } = require('child_process');
-      const release = spawn('node', ['scripts/release-latest.mjs'], {
-        cwd: __dirname,
-        stdio: 'inherit',
-        shell: true,
-      });
-      release.on('close', (code) => {
-        if (code !== 0) {
-          console.warn('发布 GitHub Release 失败（不影响部署）');
-        } else {
-          console.log('✅ GitHub Release 发布成功');
-        }
-      });
-    } catch (e) {
-      console.warn('发布 GitHub Release 失败（不影响部署）:', e.message);
-    }
-
     conn.end();
   } catch (err) {
     console.error('部署失败:', err.message);

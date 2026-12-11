@@ -22,6 +22,8 @@ import {
   setSettings,
   updateAdminPassword,
   verifyPassword,
+  getTransferLogs,
+  countTransferLogs,
 } from '../db.js';
 import { cardLogs, cardStats, listCards, cleanupExpiredSessions } from '../cards.js';
 import { testProxy } from '../baidu/client.js';
@@ -174,6 +176,23 @@ router.post('/proxy/test', async (req, res) => {
     const status = err.status || 400;
     res.status(status).json({ ok: false, message: msg });
   }
+});
+
+/* ---------------- VIP 转存日志 ---------------- */
+
+/** GET /api/admin/transfer-logs  转存日志（分页） */
+router.get('/transfer-logs', (req, res) => {
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  res.json({
+    ok: true,
+    data: {
+      rows: getTransferLogs(limit, offset),
+      total: countTransferLogs(),
+      limit,
+      offset,
+    },
+  });
 });
 
 /* ---------------- 子路由：账号 / 卡密管理 ---------------- */

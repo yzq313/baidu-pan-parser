@@ -136,6 +136,7 @@ function switchView(view) {
   if (view === 'accounts') loadAccounts();
   if (view === 'cards') loadCards();
   if (view === 'records') loadRecords();
+  if (view === 'transfers') loadTransfers();
   if (view === 'logs') loadLogs();
   if (view === 'settings') loadSettings();
 }
@@ -668,6 +669,49 @@ async function loadRecords() {
   }
 }
 
+/* ---------------- 转存日志 ---------------- */
+
+async function loadTransfers() {
+  try {
+    const res = await adminApi('/api/admin/transfer-logs?limit=50');
+    const { rows, total, limit, offset } = res.data;
+    const list = $('transfersList');
+    $('transfersEmpty').style.display = rows.length ? 'none' : '';
+    list.innerHTML = rows.map((r) => `
+      <div class="log-row">
+        <span class="log-time">${escapeHtml(r.created_at)}</span>
+        <span class="${r.status === 'completed' ? 'log-ok' : 'log-fail'}">${r.status === 'completed' ? '完成' : '失败'}</span>
+        <span class="log-msg">
+          <b>${escapeHtml(r.account_name || `账号#${r.account_id}`)}</b>
+          · ${escapeHtml(r.share_surl || '分享')}
+          ${r.target_fs_id ? `<br><small class="muted">fs_id: ${escapeHtml(r.target_fs_id)}</small>` : ''}
+          ${r.dlink ? `<br><small class="muted">直链: ${escapeHtml(r.dlink)}</small>` : ''}
+          ${r.error_msg ? `<br><small class="muted error">${escapeHtml(r.error_msg)}</small>` : ''}
+        </span>
+      </div>`).join('');
+    // 分页
+    const totalPages = Math.ceil(total / limit);
+    const pager = $('transfersPager');
+    if (totalPages > 1) {
+      pager.style.display = 'flex';
+      $('transfersPagerInfo').textContent = `第 ${offset / limit + 1} / ${totalPages} 页，共 ${total} 条`;
+      $('transfersPrevBtn').disabled = offset === 0;
+      $('transfersPrevBtn').onclick = () => {
+        if (offset >= limit) window.loadTransfersPage(offset - limit);
+      };
+      $('transfersNextBtn').disabled = offset + limit >= total;
+      $('transfersNextBtn').onclick = () => {
+        if (offset + limit < total) window.loadTransfersPage(offset + limit);
+      };
+    } else {
+      pager.style.display = 'none';
+    }
+  } catch (err) { toast(`转存日志加载失败：${err.message}`, 'error'); }
+}
+
+// 供分页按钮调用
+window.loadTransfersPage = loadTransfers;
+
 /* ---------------- 日志 ---------------- */
 
 async function loadLogs() {
@@ -870,6 +914,7 @@ function bindEvents() {
     loadRecords();
   });
   $('refreshLogsBtn').addEventListener('click', loadLogs);
+  $('refreshTransfersBtn').addEventListener('click', loadTransfers);
   $('saveSettingsBtn').addEventListener('click', saveSettings);
   $('saveThrottleBtn').addEventListener('click', saveThrottleSettings);
   $('saveProxyBtn').addEventListener('click', saveProxySettings);
