@@ -2,9 +2,14 @@
  * 一键部署：上传 tar -> 解压 -> npm install -> pm2 启动 -> 健康检查
  * 凭据走环境变量：BP_SSH_HOST / BP_SSH_PORT / BP_SSH_USER / BP_SSH_PASS
  */
-import { execFileSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import { Client } from 'ssh2';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const __dir = path.dirname(fileURLToPath(import.meta.url));
+const __root = path.resolve(__dir, '..');
 
 const cfg = {
   host: process.env.BP_SSH_HOST,
@@ -89,9 +94,8 @@ conn.on('ready', async () => {
     // 部署成功后自动发布 GitHub Release
     try {
       console.log('\n📦 自动发布 GitHub Release...');
-      const { execSync } = await import('child_process');
       execSync('node scripts/release-latest.mjs', {
-        cwd: __dirname.replace(/scripts$/, ''),
+        cwd: __root,
         stdio: 'inherit',
       });
       console.log('✅ GitHub Release 发布成功');
