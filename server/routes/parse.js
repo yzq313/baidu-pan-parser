@@ -16,7 +16,7 @@ import {
 } from '../db.js';
 import { BaiduError } from '../baidu/client.js';
 import { createDirectLink, createDirectLinksBatch, resolveShare } from '../baidu/parser.js';
-import { transferShare, getUnlimitedDownloadLink, transferAndGetLinks } from '../baidu/transfer.js';
+import { transferShare, getUnlimitedDownloadLinksBatch } from '../baidu/transfer.js';
 import { consumeCard, logCardReject, clientIp, fingerprintOf, assertFileSize } from '../cards.js';
 
 const router = express.Router();
@@ -323,59 +323,47 @@ router.post('/vip', async (req, res) => {
     const transferResult = await transferShare(cookie, url, password || '');
     if (!transferResult.ok) throw new BaiduError(transferResult.message);
 
-    // 4. 生成不限速直链
-    const links = [];
-    for (const transferred of transferResult.transferredFiles) {
-      try {
-        const linkResult = await getUnlimitedDownloadLink(cookie, transferred.fs_id);
-        links.push({
-          name: transferred.filename,
-          size: transferred.size,
-          fsId: transferred.fs_id,
-          dlink: linkResult.dlink,
-          ok: true,
-        });
+    // 4. 批量生成不限速直链（优化版）
+    const transferredFsIds = transferResult.transferredFiles.map((f) => f.fs_id);
+    const links = await getUnlimitedDownloadLinksBatch(cookie, transferredFsIds);
+    
+    // 映射链接结果
+    const linkResults = transferResult.transferredFiles.map((file, idx) => {
+      const linkData = links[idx] || {};
+      return {
+        name: file.filename,
+        size: file.size,
+        fsId: file.fs_id,
+        dlink: linkData.dlink || '',
+        ok: !!linkData.dlink,
+        message: linkData.message || (linkData.dlink ? '获取成功' : '获取直链失败'),
+      };
+    });
 
-        // 记录转存日志
-        addTransferLog({
-          account_id: vipAccount.id,
-          share_surl: transferResult.surl,
-          share_fs_id: '', // 原始文件 fs_id
-          target_fs_id: transferred.fs_id,
-          dlink: linkResult.dlink,
-          status: 'completed',
-        });
-      } catch (err) {
-        links.push({
-          name: transferred.filename,
-          size: transferred.size,
-          fsId: transferred.fs_id,
-          ok: false,
-          message: err.message,
-        });
-
-        addTransferLog({
-          account_id: vipAccount.id,
-          share_surl: transferResult.surl,
-          share_fs_id: '',
-          target_fs_id: transferred.fs_id,
-          status: 'failed',
-          error_msg: err.message,
-        });
-      }
+    // 5. 记录转存日志
+    for (const link of linkResults) {
+      addTransferLog({
+        account_id: vipAccount.id,
+        share_surl: transferResult.surl,
+        share_fs_id: '', // 原始文件 fs_id
+        target_fs_id: link.fsId,
+        dlink: link.dlink,
+        status: link.ok ? 'completed' : 'failed',
+        error_msg: link.ok ? '' : link.message,
+      });
     }
 
-    // 5. 更新转存计数
+    // 6. 更新转存计数
     updateAccountTransferCount(vipAccount.id);
     markAccountUsed(vipAccount.id);
 
-    // 6. 记录解析日志
-    const okCount = links.filter((l) => l.ok).length;
+    // 7. 记录解析日志
+    const okCount = linkResults.filter((l) => l.ok).length;
     addLog({
       surl: transferResult.surl,
       account_id: vipAccount.id,
       ok: true,
-      message: `VIP 转存成功（${okCount}/${links.length}）`,
+      message: `VIP 转存成功（${okCount}/${linkResults.length}）`,
       ip,
       fingerprint: fp,
       card_mask: req.card?.mask || '',
@@ -385,7 +373,7 @@ router.post('/vip', async (req, res) => {
     res.json({
       ok: true,
       message: `VIP 转存生成 ${okCount} 个不限速直链`,
-      data: links.filter((l) => l.ok),
+      data: linkResults.filter((l) => l.ok),
     });
   } catch (err) {
     handleError(res, err, {

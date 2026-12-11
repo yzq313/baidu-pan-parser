@@ -72,6 +72,7 @@ export async function transferShare(vipCookie, urlOrCode, password = '') {
     // 返回转存结果：转存后的 fs_id 列表
     return {
       ok: true,
+      surl, // 分享码
       shareid,
       uk,
       sourceFiles: shareList.map((f) => ({
@@ -88,12 +89,13 @@ export async function transferShare(vipCookie, urlOrCode, password = '') {
   }
 }
 
-/** 获取转存后文件的不限速直链（使用 pcs/file 接口） */
+/** 获取转存后文件的不限速直链（VIP 专属接口） */
 export async function getUnlimitedDownloadLink(vipCookie, fsId) {
   const client = createClient(vipCookie, { throttle: true, proxy: true });
 
   try {
-    const res = await client.get(`${PAN_HOST}/api/pcs/file`, {
+    // 方案 1: 使用 pcs/file?method=locatedownload（推荐，直接获取下载地址）
+    const res = await client.post(`${PAN_HOST}/api/pcs/file`, null, {
       params: {
         method: 'locatedownload',
         app_id: 250528,
@@ -118,16 +120,89 @@ export async function getUnlimitedDownloadLink(vipCookie, fsId) {
       throw new BaiduError('百度未返回直链');
     }
 
+    // 返回不限速直链（来自 pcs 服务器，支持会员高速）
     return {
       ok: true,
-      dlink: urls[0].url, // 返回第一个镜像
+      dlink: urls[0].url, // 返回第一个镜像（不限速）
       urls, // 返回所有镜像
       message: '获取不限速直链成功',
     };
   } catch (err) {
     if (err instanceof BaiduError) throw err;
+    
+    // 降级方案：如果 locatedownload 失败，尝试 filemanager?method=download
+    try {
+      const fallbackRes = await client.post(`${PAN_HOST}/api/filemanager`, null, {
+        params: {
+          method: 'download',
+          type: 'nolimit', // 要求不限速直链
+          fs_id: fsId,
+        },
+      });
+
+      if (fallbackRes.status === 200 && fallbackRes.data?.dlink) {
+        return {
+          ok: true,
+          dlink: fallbackRes.data.dlink,
+          message: '获取不限速直链成功（备用方案）',
+        };
+      }
+    } catch (fallbackErr) {
+      // 降级失败，继续抛出原错误
+    }
+
     throw new BaiduError(`获取直链异常：${err.message}`, { errno: -1, code: 'DLINK_ERROR' });
   }
+}
+
+/** 批量获取不限速直链（优化版，单次请求） */
+export async function getUnlimitedDownloadLinksBatch(vipCookie, fsIds = []) {
+  if (!fsIds.length) return [];
+
+  const client = createClient(vipCookie, { throttle: false, proxy: true });
+  const results = [];
+
+  try {
+    // 批量请求：单次获取多个文件的直链
+    const res = await client.post(`${PAN_HOST}/api/pcs/file`, {
+      fs_ids: JSON.stringify(fsIds),
+      method: 'download',
+      type: 'nolimit',
+    });
+
+    if (res.status === 200 && res.data?.list) {
+      for (const item of res.data.list) {
+        results.push({
+          fsId: item.fs_id,
+          ok: !!item.dlink,
+          dlink: item.dlink || '',
+          message: item.dlink ? '获取成功' : '未获取到直链',
+        });
+      }
+    }
+  } catch (err) {
+    console.warn(`批量获取直链失败，降级到逐个请求:`, err.message);
+    // 降级到逐个请求
+    for (const fsId of fsIds) {
+      try {
+        const linkResult = await getUnlimitedDownloadLink(vipCookie, fsId);
+        results.push({
+          fsId,
+          ok: linkResult.ok,
+          dlink: linkResult.dlink,
+          message: linkResult.message,
+        });
+      } catch (itemErr) {
+        results.push({
+          fsId,
+          ok: false,
+          message: itemErr.message,
+        });
+      }
+    }
+  }
+
+  return results;
 }
 
 /** 批量转存 + 生成直链 */
