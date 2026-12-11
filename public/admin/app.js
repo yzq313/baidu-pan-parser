@@ -210,7 +210,7 @@ function renderAccounts() {
       ? `<img src="${escapeHtml(a.avatar)}" alt="" onerror="this.replaceWith(document.createTextNode('${escapeHtml(initial)}'))">`
       : escapeHtml(initial);
     const remark = a.name && a.name !== title ? `备注：${a.name}` : '';
-    const uaBadge = a.uaType && a.uaType !== 'browser' ? `<span class="ua-badge ua-${a.uaType}" title="User-Agent 来源：${a.uaType === 'android' ? 'Android 客户端' : 'iOS 客户端'}">${a.uaType === 'android' ? 'Android' : 'iOS'}</span>` : '';
+    const uaBadge = a.uaType && a.uaType !== 'browser' ? `<span class="ua-badge ua-${a.uaType}" title="User-Agent 来源：${a.uaType === 'android' ? 'Android 客户端' : a.uaType === 'ios' ? 'iOS 客户端' : '电脑客户端'}">${a.uaType === 'android' ? 'Android' : a.uaType === 'ios' ? 'iOS' : '电脑'}</span>` : '';
     const subtitle = [uaBadge, remark, a.uid || 'uid 未识别'].filter(Boolean).join(' · ');
     const st = { ok: ['ok', '正常'], error: ['err', '异常'], unknown: ['idle', '未检测'] }[a.status] || ['idle', '未检测'];
     const vip = VIP_BADGE[a.vipType];

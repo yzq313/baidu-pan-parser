@@ -370,11 +370,12 @@
       <div class="field">
         <label class="field-label" for="accUaType">④ User-Agent 类型（Cookie 来源）</label>
         <select class="select" id="accUaType">
-          <option value="browser">浏览器（推荐网页版 Cookie）</option>
-          <option value="android">Android 客户端（原生 App Cookie）</option>
-          <option value="ios">iOS 客户端（原生 App Cookie）</option>
+          <option value="browser">浏览器（网页版 Cookie）</option>
+          <option value="desktop">电脑客户端（PC/Mac 客户端 Cookie）</option>
+          <option value="android">Android 客户端（Android 应用 Cookie）</option>
+          <option value="ios">iOS 客户端（iOS 应用 Cookie）</option>
         </select>
-        <p class="field-hint" style="color:#666;font-size:13px;margin:4px 0 0">若 Cookie 来自浏览器 F12 Network，选「浏览器」；若来自手机客户端抓包，选对应平台</p>
+        <p class="field-hint" style="color:#666;font-size:13px;margin:4px 0 0">按实际 Cookie 来源选择：浏览器 F12 → 浏览器；Windows/Mac 客户端 → 电脑客户端；手机应用 → 对应平台</p>
       </div>
       <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer"><input type="checkbox" id="accDefault" style="width:14px;height:14px;accent-color:var(--blue)">设为默认账号（解析时优先使用）</label>
     </div>
