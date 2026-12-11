@@ -570,6 +570,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // 代理设置（控制面使用，下载直连）
   proxy_url: '',      // http(s)://[user:pass@]host:port 或 socks5://...
   proxy_enabled: '0', // '1' 启用 / '0' 停用
+  // 节流设置（全局控制面请求最小间隔，毫秒）
+  throttle_ms: '5000', // 默认 5 秒，0 关闭节流
 });
 
 /** 公开给未登录访客的设置（不含任何敏感项） */

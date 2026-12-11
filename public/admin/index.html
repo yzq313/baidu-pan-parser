@@ -302,6 +302,17 @@
           </div>
 
           <div class="card" style="margin-top:18px">
+            <h2 class="card-title">风控缓解</h2>
+            <p class="card-desc">全局节流降低请求频率，减少触发百度安全验证的概率。后台修改后对后续请求立即生效，无需重启。</p>
+            <div class="field">
+              <label class="field-label" for="setThrottleMs">节流间隔（毫秒）</label>
+              <input type="number" class="input" id="setThrottleMs" placeholder="5000" min="0" max="30000" step="1000">
+              <p class="field-hint" style="color:#666;font-size:13px;margin:4px 0 0">推荐 5000-10000（5-10 秒），设为 0 关闭节流（高风险）</p>
+            </div>
+            <button class="btn btn-primary" id="saveThrottleBtn">保存节流设置</button>
+          </div>
+
+          <div class="card" style="margin-top:18px">
             <h2 class="card-title">国内 IP 代理</h2>
             <p class="card-desc">解析请求（wxlist / 直链换取）将通过代理发起，降低百度对海外 IP 的风控。下载直链仍直连不走代理。</p>
             <div class="field">

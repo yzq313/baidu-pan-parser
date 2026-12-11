@@ -49,16 +49,31 @@ export function describeErrno(errno) {
 
 /* ---------------- 风控缓解：全局节流 + 可选代理 ---------------- */
 
-/** 控制面请求最小间隔（毫秒），BP_MIN_INTERVAL_MS 可调，0 为关闭 */
-const MIN_INTERVAL_MS = Math.max(0, Number(process.env.BP_MIN_INTERVAL_MS ?? 2000));
+/** 控制面请求最小间隔（毫秒）：优先读 settings.throttle_ms，降级 BP_MIN_INTERVAL_MS 环境变量，默认 5 秒 */
+const ENV_THROTTLE_MS = Number(process.env.BP_MIN_INTERVAL_MS ?? -1);
+
+function _getThrottleInterval() {
+  // 环境变量显式设置时优先
+  if (ENV_THROTTLE_MS >= 0) return ENV_THROTTLE_MS;
+  try {
+    if (_dbModule) {
+      const s = _dbModule.getSettings();
+      const v = Number(s.throttle_ms);
+      if (!Number.isNaN(v) && v >= 0) return v;
+    }
+  } catch { /* db 未就绪时忽略 */ }
+  return 5000; // 默认 5 秒
+}
 
 let gateLast = 0;
 let gateChain = Promise.resolve();
 
-/** 串行节流门：保证所有控制面请求之间至少间隔 MIN_INTERVAL_MS */
+/** 串行节流门：保证所有控制面请求之间至少间隔 getThrottleMs() 毫秒 */
 function throttleGate() {
+  const intervalMs = _getThrottleInterval();
+  if (intervalMs <= 0) return Promise.resolve();
   const task = gateChain.then(async () => {
-    const wait = gateLast + MIN_INTERVAL_MS - Date.now();
+    const wait = gateLast + _getThrottleInterval() - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     gateLast = Date.now();
   });
@@ -110,6 +125,16 @@ export function getActiveProxyUrl() {
 /** @deprecated 保留别名，内部直接用 getActiveProxyUrl */
 function getActiveProxyUrlSync() {
   return getActiveProxyUrl();
+}
+
+/**
+ * 获取当前生效的节流间隔（毫秒）
+ *  - BP_MIN_INTERVAL_MS 环境变量优先
+ *  - 否则读数据库 settings（throttle_ms）
+ *  - 默认 5000ms
+ */
+export function getThrottleMs() {
+  return _getThrottleInterval();
 }
 
 /** db 模块引用（由 server/index.js 在启动时注入，避免循环依赖） */
@@ -181,7 +206,7 @@ export function createClient(cookie, opts = {}) {
     }
   }
 
-  if (throttle && MIN_INTERVAL_MS > 0) {
+  if (throttle && _getThrottleInterval() > 0) {
     inst.interceptors.request.use(async (config) => {
       await throttleGate();
       return config;

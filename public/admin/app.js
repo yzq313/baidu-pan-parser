@@ -751,6 +751,8 @@ async function loadSettings() {
     $('setAnnouncement').value = s.announcement || '';
     $('setFooter').value = s.footer_text || '';
     $('setCardRequired').checked = ['1', 'true', 'yes', 'on'].includes(String(s.card_required).toLowerCase());
+    // 节流设置
+    $('setThrottleMs').value = s.throttle_ms ?? '5000';
     // 代理设置
     $('setProxyUrl').value = s.proxy_url || '';
     $('setProxyEnabled').checked = s.proxy_enabled === '1';
@@ -765,6 +767,10 @@ async function saveSettings() {
     announcement: $('setAnnouncement').value.trim(),
     footer_text: $('setFooter').value.trim(),
     card_required: $('setCardRequired').checked ? '1' : '0',
+    throttle_ms: $('setThrottleMs').value.trim(),
+    // 代理设置
+    proxy_url: $('setProxyUrl').value.trim(),
+    proxy_enabled: $('setProxyEnabled').checked ? '1' : '0',
   };
   const btn = $('saveSettingsBtn');
   setBtnLoading(btn, true, '保存中');
@@ -777,6 +783,20 @@ async function saveSettings() {
 }
 
 /** 保存代理设置（调用 /settings 接口） */
+async function saveThrottleSettings() {
+  const val = Number($('setThrottleMs').value.trim());
+  if (Number.isNaN(val) || val < 0) { toast('请输入 0 或正整数（毫秒）', 'error'); return; }
+  const body = { throttle_ms: String(val) };
+  const btn = $('saveThrottleBtn');
+  setBtnLoading(btn, true, '保存中');
+  try {
+    await adminApi('/api/admin/settings', { method: 'PUT', body });
+    toast(`节流间隔已更新为 ${val}ms，对后续解析请求立即生效`, 'success');
+    await loadSettings();
+  } catch (err) { toast(err.message, 'error'); }
+  finally { setBtnLoading(btn, false); }
+}
+
 async function saveProxySettings() {
   const body = {
     proxy_url: $('setProxyUrl').value.trim(),
@@ -906,6 +926,7 @@ function bindEvents() {
   });
   $('refreshLogsBtn').addEventListener('click', loadLogs);
   $('saveSettingsBtn').addEventListener('click', saveSettings);
+  $('saveThrottleBtn').addEventListener('click', saveThrottleSettings);
   $('saveProxyBtn').addEventListener('click', saveProxySettings);
   $('proxyTestBtn').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
