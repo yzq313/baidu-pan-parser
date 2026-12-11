@@ -1,0 +1,20 @@
+# 依赖
+node_modules/
+
+# 运行数据（含加密的百度 Cookie、密钥、卡密、解析记录——绝不入库）
+data/
+*.db
+*.db-wal
+*.db-shm
+.secret-key
+
+# 环境变量（BP_SECRET_KEY / BP_PROXY / 管理员密码等）
+.env
+.env.*
+
+# 工作区元数据与临时产物
+.workbuddy/
+*.png
+probe-*.mjs
+*-tmp.mjs
+*.log

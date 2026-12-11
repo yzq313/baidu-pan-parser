@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理后台 · 网盘解析站</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23af52de'/><text y='72' x='50' text-anchor='middle' font-size='56' font-family='sans-serif' font-weight='bold' fill='white'>管</text></svg>">
+</head>
+<body>
+
+<!-- ==================== 登录页 ==================== -->
+<div class="login-screen" id="loginScreen">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="login-logo">管</div>
+      <div>
+        <div class="login-title">管理后台</div>
+        <div class="login-sub">Baidu Pan Parser · Admin Console</div>
+      </div>
+    </div>
+    <div class="login-body">
+      <div class="field">
+        <label class="field-label" for="loginUser">用户名</label>
+        <input type="text" class="input" id="loginUser" autocomplete="username" placeholder="admin">
+      </div>
+      <div class="field">
+        <label class="field-label" for="loginPass">密码</label>
+        <input type="password" class="input" id="loginPass" autocomplete="current-password" placeholder="••••••••">
+      </div>
+      <div class="alert alert-error" id="loginError" style="display:none">
+        <svg class="alert-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+        <span id="loginErrorMsg"></span>
+      </div>
+      <button class="btn btn-primary btn-lg" id="loginBtn" style="width:100%">登录</button>
+    </div>
+    <div class="login-foot">
+      <a href="/" class="link">← 返回解析站</a>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 后台主体 ==================== -->
+<div class="app" id="adminApp" style="display:none">
+  <!-- 移动端顶部导航（≤720px 显示） -->
+  <nav class="mobile-nav">
+    <div class="brand-logo" style="width:24px;height:24px;font-size:12px;background:linear-gradient(135deg,#af52de,#007aff)">管</div>
+    <div class="mobile-title">管理后台</div>
+    <div class="mobile-tab active" data-view="overview">总览</div>
+    <div class="mobile-tab" data-view="accounts">账号</div>
+    <div class="mobile-tab" data-view="cards">卡密</div>
+    <div class="mobile-tab" data-view="records">记录</div>
+    <div class="mobile-tab" data-view="logs">日志</div>
+    <div class="mobile-tab" data-view="settings">设置</div>
+    <div class="mobile-tab" data-view="password">密码</div>
+  </nav>
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-logo" style="background:linear-gradient(135deg,#af52de,#007aff)">管</div>
+      <div>
+        <div class="brand-text">管理后台</div>
+        <div class="brand-sub">Admin Console</div>
+      </div>
+    </div>
+
+    <div class="nav-group-label">概览</div>
+    <div class="nav-item active" data-view="overview">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+      <span>总览</span>
+    </div>
+
+    <div class="nav-group-label">资源管理</div>
+    <div class="nav-item" data-view="accounts">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+      <span>百度账号</span>
+      <span class="nav-badge" id="accountCount">0</span>
+    </div>
+    <div class="nav-item" data-view="cards">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M7 14.5h3"/></svg>
+      <span>卡密管理</span>
+      <span class="nav-badge" id="cardCount">0</span>
+    </div>
+    <div class="nav-item" data-view="records">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M4 9h16M4 13h16M4 17h16M8 5v14"/></svg>
+      <span>解析记录</span>
+      <span class="nav-badge" id="recordCount">0</span>
+    </div>
+    <div class="nav-item" data-view="logs">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>
+      <span>运行日志</span>
+    </div>
+
+    <div class="nav-group-label">系统</div>
+    <div class="nav-item" data-view="settings">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 4.6 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 11 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 11a2 2 0 1 1 0 4z"/></svg>
+      <span>网站设置</span>
+    </div>
+    <div class="nav-item" data-view="password">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      <span>修改密码</span>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="footer-status">
+        <span class="status-dot ok" id="adminDot"></span>
+        <span id="adminUserLabel">—</span>
+      </div>
+      <div class="footer-status" style="cursor:pointer" id="logoutBtn" title="退出登录">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
+        <span>退出登录</span>
+      </div>
+      <div class="footer-status" style="margin-top:2px;color:var(--text-tertiary)">
+        <a href="/" class="link" style="color:var(--text-tertiary)">查看用户端 →</a>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="toolbar">
+      <div class="toolbar-title" id="toolbarTitle">总览</div>
+      <div class="toolbar-spacer"></div>
+      <button class="btn btn-sm" id="refreshBtn" title="刷新">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+        刷新
+      </button>
+    </header>
+
+    <div class="content">
+      <div class="content-inner">
+
+        <!-- ============ 总览 ============ -->
+        <section class="view active" id="view-overview">
+          <div class="stat-grid">
+            <div class="stat"><div class="stat-label">账号总数</div><div class="stat-value" id="ovAccountTotal">0</div></div>
+            <div class="stat"><div class="stat-label">有效账号</div><div class="stat-value" id="ovAccountOk" style="color:var(--green)">0</div></div>
+            <div class="stat"><div class="stat-label">卡密总数</div><div class="stat-value" id="ovCardTotal">0</div></div>
+            <div class="stat"><div class="stat-label">已激活卡密</div><div class="stat-value" id="ovCardActive" style="color:var(--blue)">0</div></div>
+            <div class="stat"><div class="stat-label">总解析大小</div><div class="stat-value" id="ovVolumeTotal" style="color:var(--purple)">0</div></div>
+            <div class="stat"><div class="stat-label">24 小时内解析</div><div class="stat-value" id="ovVolume24h" style="color:var(--orange)">0</div></div>
+          </div>
+          <div class="card">
+            <h2 class="card-title">系统状态</h2>
+            <p class="card-desc">管理后台账号、卡密与解析服务。账号添加、网站设置等操作均在此完成，用户端不暴露任何管理入口。</p>
+            <div class="kv-list" id="ovStatus"></div>
+          </div>
+          <div class="card">
+            <h2 class="card-title">最近解析</h2>
+            <div class="file-list log-list" id="ovLogs"></div>
+            <div class="empty" id="ovLogsEmpty" style="padding:28px"><div class="empty-title">暂无记录</div></div>
+          </div>
+        </section>
+
+        <!-- ============ 百度账号 ============ -->
+        <section class="view" id="view-accounts">
+          <div class="card">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
+              <h2 class="card-title mb-0" style="flex:1">百度账号</h2>
+              <button class="btn btn-sm" id="checkAllBtn">批量检测</button>
+              <button class="btn btn-sm" id="enableAllBtn">批量启用</button>
+              <button class="btn btn-primary btn-sm" id="addAccountBtn">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                添加账号
+              </button>
+            </div>
+            <p class="card-desc">后端使用这些账号的 Cookie 访问百度网盘并换取下载直链。Cookie 经 AES-256-GCM 加密后存储在本地数据库。</p>
+            <div id="accountList" class="account-grid"></div>
+            <div class="empty" id="accountEmpty">
+              <div class="empty-title">还没有添加账号</div>
+              <div class="empty-desc">点击「添加账号」，粘贴浏览器中已登录的百度网盘 Cookie 即可。</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 卡密管理 ============ -->
+        <section class="view" id="view-cards">
+          <div class="stat-grid">
+            <div class="stat"><div class="stat-label">卡密总数</div><div class="stat-value" id="cardStatTotal">0</div></div>
+            <div class="stat"><div class="stat-label">未使用</div><div class="stat-value" id="cardStatUnused">0</div></div>
+            <div class="stat"><div class="stat-label">已激活</div><div class="stat-value" id="cardStatActive">0</div></div>
+            <div class="stat"><div class="stat-label">已禁用 / 过期</div><div class="stat-value" id="cardStatDead">0</div></div>
+          </div>
+          <div class="card">
+            <h2 class="card-title">生成卡密</h2>
+            <p class="card-desc">卡密明文仅在生成时展示一次，服务端只保存哈希。请及时复制保存。</p>
+            <div class="row">
+              <div class="field grow"><label class="field-label" for="genCount">生成数量</label><input type="number" class="input" id="genCount" value="10" min="1" max="500"></div>
+              <div class="field grow"><label class="field-label" for="genType">卡密类型</label><select class="select" id="genType"><option value="time">时长卡（按天）</option><option value="count">次数卡（按次）</option><option value="permanent">永久卡</option></select></div>
+            </div>
+            <div class="row">
+              <div class="field grow" id="wrapDays"><label class="field-label" for="genDays">有效天数</label><input type="number" class="input" id="genDays" value="30" min="1" max="3650"></div>
+              <div class="field grow" id="wrapUses" style="display:none"><label class="field-label" for="genUses">可用次数</label><input type="number" class="input" id="genUses" value="10" min="1" max="10000"></div>
+              <div class="field grow" id="wrapPoints" style="display:none"><label class="field-label" for="genPoints">每次扣减点数</label><input type="number" class="input" id="genPoints" value="1" min="1" max="100"></div>
+              <div class="field grow" id="wrapMaxPoints" style="display:none"><label class="field-label" for="genMaxPoints">总点数上限</label><input type="number" class="input" id="genMaxPoints" value="0" min="0"></div>
+              <div class="field grow"><label class="field-label" for="genMaxSize">单文件上限（GB，0=不限）</label><input type="number" class="input" id="genMaxSize" value="0" min="0" step="0.5"></div>
+            </div>
+            <div class="row">
+              <div class="field grow"><label class="field-label" for="genNote">备注</label><input type="text" class="input" id="genNote" placeholder="例如：双十一活动批次" autocomplete="off"></div>
+              <div class="field" style="display:flex;align-items:flex-end;padding-bottom:2px"><label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;white-space:nowrap"><input type="checkbox" id="genBind" style="width:14px;height:14px;accent-color:var(--blue)">绑定设备</label></div>
+            </div>
+            <button class="btn btn-primary btn-lg" id="genBtn">生成卡密</button>
+          </div>
+          <div class="card" id="genResultCard" style="display:none">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><h2 class="card-title mb-0" style="flex:1">生成结果（<span id="genResultCount">0</span> 张）</h2><button class="btn btn-sm" id="copyGenBtn">复制全部</button><button class="btn btn-sm btn-ghost" id="closeGenBtn">收起</button></div>
+            <div class="result-box" id="genResultBox" style="max-height:280px"></div>
+          </div>
+          <div class="card">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><h2 class="card-title mb-0" style="flex:1">卡密列表</h2><button class="btn btn-sm" id="refreshCardsBtn">刷新</button></div>
+            <p class="card-desc">列表仅展示掩码；勾选后可批量复制完整卡密、启用、禁用或删除。禁用会立即吊销该卡密的登录会话。</p>
+            <div class="bulk-bar" id="cardBulkBar" style="display:none">
+              <label class="bulk-check"><input type="checkbox" id="cardSelectAll"> 全选</label>
+              <span class="bulk-count" id="cardSelectedCount">已选 0 张</span>
+              <span style="flex:1"></span>
+              <button class="btn btn-sm" id="cardBulkCopy">批量复制</button>
+              <button class="btn btn-sm" id="cardBulkEnable">批量启用</button>
+              <button class="btn btn-sm" id="cardBulkDisable">批量禁用</button>
+              <button class="btn btn-sm btn-danger" id="cardBulkDelete">批量删除</button>
+            </div>
+            <div class="file-list" id="cardList"></div>
+            <div class="empty" id="cardEmpty" style="padding:36px 20px"><div class="empty-title">还没有卡密</div><div class="empty-desc">用上方表单生成第一批卡密。</div></div>
+          </div>
+        </section>
+
+        <!-- ============ 解析记录 ============ -->
+        <section class="view" id="view-records">
+          <div class="card">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
+              <h2 class="card-title mb-0" style="display:flex;align-items:center;gap:8px;flex:1">解析记录 <span class="title-badge" id="recordTotalBadge">0</span></h2>
+              <button class="btn btn-sm" id="refreshRecordsBtn">刷新</button>
+            </div>
+            <p class="card-desc">逐条记录每次解析的 IP、设备指纹、文件、卡密与使用的百度账号。点击行首箭头展开详情。</p>
+            <div class="record-table-wrap">
+              <table class="record-table">
+                <thead><tr>
+                  <th style="width:76px">状态</th>
+                  <th style="width:66px">ID</th>
+                  <th style="width:126px">IP</th>
+                  <th style="width:104px">指纹</th>
+                  <th>文件名称</th>
+                  <th style="width:96px">文件大小</th>
+                  <th style="width:150px">卡密</th>
+                  <th style="width:126px">解析账号</th>
+                  <th style="width:146px">创建时间</th>
+                </tr></thead>
+                <tbody id="recordRows"></tbody>
+              </table>
+            </div>
+            <div class="empty" id="recordEmpty" style="padding:24px"><div class="empty-title">暂无解析记录</div><div class="empty-desc">用户解析成功后，记录会显示在这里。</div></div>
+            <div class="record-pager" id="recordPager" style="display:none">
+              <span id="recordPagerInfo"></span>
+              <div style="display:flex;gap:6px">
+                <button class="btn btn-sm" id="recordPrevBtn">上一页</button>
+                <button class="btn btn-sm" id="recordNextBtn">下一页</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 日志 ============ -->
+        <section class="view" id="view-logs">
+          <div class="card">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><h2 class="card-title mb-0" style="flex:1">运行日志</h2><button class="btn btn-sm" id="refreshLogsBtn">刷新</button></div>
+            <p class="card-desc">最近解析调用与卡密操作记录，便于排查风控与 Cookie 失效问题。</p>
+            <h3 style="font-size:12.5px;font-weight:600;margin:14px 0 8px;color:var(--text-secondary)">解析记录</h3>
+            <div class="file-list log-list" id="logList"></div>
+            <div class="empty" id="logEmpty" style="padding:24px"><div class="empty-title">暂无解析记录</div></div>
+            <h3 style="font-size:12.5px;font-weight:600;margin:20px 0 8px;color:var(--text-secondary)">卡密操作</h3>
+            <div class="file-list log-list" id="cardLogList"></div>
+          </div>
+        </section>
+
+        <!-- ============ 网站设置 ============ -->
+        <section class="view" id="view-settings">
+          <div class="card">
+            <h2 class="card-title">网站设置</h2>
+            <p class="card-desc">此处配置会同步到用户端页面。所有设置均保存在服务端，用户端无法修改。</p>
+
+            <div class="field">
+              <label class="field-label" for="setSiteName">站点名称</label>
+              <input type="text" class="input" id="setSiteName" placeholder="网盘解析站">
+            </div>
+            <div class="field">
+              <label class="field-label" for="setSiteDesc">站点简介</label>
+              <textarea class="textarea" id="setSiteDesc" rows="2" placeholder="一句话介绍"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="setAnnouncement">公告（支持多行，展示在用户端顶部）</label>
+              <textarea class="textarea" id="setAnnouncement" rows="3" placeholder="留空则不显示公告"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="setFooter">页脚文字</label>
+              <input type="text" class="input" id="setFooter" placeholder="版权 / 免责声明">
+            </div>
+            <div class="field">
+              <label class="switch-row">
+                <input type="checkbox" id="setCardRequired">
+                <span>要求卡密才能解析（关闭后用户端免卡密，公开使用）</span>
+              </label>
+            </div>
+            <button class="btn btn-primary btn-lg" id="saveSettingsBtn">保存设置</button>
+          </div>
+
+          <div class="card" style="margin-top:18px">
+            <h2 class="card-title">风控缓解</h2>
+            <p class="card-desc">全局节流降低请求频率，减少触发百度安全验证的概率。后台修改后对后续请求立即生效，无需重启。</p>
+            <div class="field">
+              <label class="field-label" for="setThrottleMs">节流间隔（毫秒）</label>
+              <input type="number" class="input" id="setThrottleMs" placeholder="5000" min="0" max="30000" step="1000">
+              <p class="field-hint" style="color:#666;font-size:13px;margin:4px 0 0">推荐 5000-10000（5-10 秒），设为 0 关闭节流（高风险）</p>
+            </div>
+            <button class="btn btn-primary" id="saveThrottleBtn">保存节流设置</button>
+          </div>
+
+          <div class="card" style="margin-top:18px">
+            <h2 class="card-title">国内 IP 代理</h2>
+            <p class="card-desc">解析请求（wxlist / 直链换取）将通过代理发起，降低百度对海外 IP 的风控。下载直链仍直连不走代理。</p>
+            <div class="field">
+              <label class="field-label" for="setProxyUrl">代理地址</label>
+              <input type="text" class="input" id="setProxyUrl" placeholder="http://user:pass@host:port 或 socks5://host:port" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="field">
+              <label class="switch-row">
+                <input type="checkbox" id="setProxyEnabled">
+                <span>启用代理（保存后立即对后续解析请求生效，无需重启）</span>
+              </label>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn" id="proxyTestBtn">测试连接</button>
+              <button class="btn btn-primary" id="saveProxyBtn">保存代理设置</button>
+            </div>
+            <div class="probe-result" id="proxyTestResult" style="display:none;margin-top:12px"></div>
+          </div>
+        </section>
+
+        <!-- ============ 修改密码 ============ -->
+        <section class="view" id="view-password">
+          <div class="card" style="max-width:560px">
+            <h2 class="card-title">修改管理员密码</h2>
+            <p class="card-desc">修改后当前所有登录会话将失效，需要使用新密码重新登录。</p>
+            <div class="field"><label class="field-label" for="oldPass">当前密码</label><input type="password" class="input" id="oldPass" autocomplete="current-password"></div>
+            <div class="field"><label class="field-label" for="newPass">新密码（至少 8 位）</label><input type="password" class="input" id="newPass" autocomplete="new-password"></div>
+            <div class="field"><label class="field-label" for="newPass2">确认新密码</label><input type="password" class="input" id="newPass2" autocomplete="new-password"></div>
+            <button class="btn btn-primary btn-lg" id="changePassBtn">确认修改</button>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 账号模态框（添加 / 编辑复用） -->
+<div class="modal-overlay" id="accountModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 class="modal-title" id="accountModalTitle">添加百度账号</h3>
+      <p class="modal-sub" id="accountModalSub">Cookie 仅保存在本地服务端并加密存储，不会上传到任何第三方。</p>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label class="field-label" for="accCookie" id="accCookieLabel">① 百度网盘 Cookie（需包含 BDUSS）</label>
+        <textarea class="textarea" id="accCookie" placeholder="BDUSS=xxxxxxxx;STOKEN=yyyy;BAIDUID=zzzz;..." spellcheck="false" style="min-height:76px"></textarea>
+        <p class="tiny muted mt-8" style="margin-bottom:8px">获取方式：登录 pan.baidu.com → F12 → Network → 任选一条请求 → Request Headers → 复制整条 Cookie</p>
+      </div>
+      <div class="field">
+        <label class="field-label" for="accName">③ 自定义备注（可选）</label>
+        <input type="text" class="input" id="accName" placeholder="例如：主号 / 备用号；留空则使用百度用户名" autocomplete="off">
+      </div>
+      <div class="field">
+        <label class="field-label" for="accUaType">④ User-Agent 类型（Cookie 来源）</label>
+        <select class="select" id="accUaType">
+          <option value="browser">浏览器（推荐网页版 Cookie）</option>
+          <option value="android">Android 客户端（原生 App Cookie）</option>
+          <option value="ios">iOS 客户端（原生 App Cookie）</option>
+        </select>
+        <p class="field-hint" style="color:#666;font-size:13px;margin:4px 0 0">若 Cookie 来自浏览器 F12 Network，选「浏览器」；若来自手机客户端抓包，选对应平台</p>
+      </div>
+      <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer"><input type="checkbox" id="accDefault" style="width:14px;height:14px;accent-color:var(--blue)">设为默认账号（解析时优先使用）</label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="accCancel">取消</button>
+      <button class="btn btn-primary" id="accSave">保存并校验</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script src="/shared.js"></script>
+<script src="/admin/app.js"></script>
+</body>
+</html>
