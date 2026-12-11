@@ -340,11 +340,12 @@ function errnoToHttp(errno) {
  * @param {string} urlOrCode 分享链接或分享码
  * @param {string} password 提取码
  * @param {object} opts 子目录浏览上下文 { dir, shareid, uk, seckey }
+ * @param {string} uaType 'browser'|'desktop'|'android'|'ios'（默认 'browser'）
  */
-export async function resolveShare(cookie, urlOrCode, password, opts = {}) {
+export async function resolveShare(cookie, urlOrCode, password, opts = {}, uaType = 'browser') {
   const { surl, password: urlPwd } = parseShareInput(urlOrCode);
   const pwd = (password || urlPwd || '').trim();
-  const client = createClient(cookie);
+  const client = createClient(cookie, { uaType });
 
   const share = await fetchShareList(client, surl, pwd, opts);
   return { ...share, password: pwd, surl };
@@ -352,14 +353,19 @@ export async function resolveShare(cookie, urlOrCode, password, opts = {}) {
 
 /**
  * 为指定文件生成直链
+ * @param {string} cookie 账号 Cookie
+ * @param {string} urlOrCode 分享链接或分享码
+ * @param {string} password 提取码
+ * @param {string} fsId 文件 ID
  * @param {object} hooks 可选钩子
  * @param {(file:object)=>void} hooks.validateFile 生成直链前校验文件（抛错即中止），用于卡密大小限制
  * @param {object} ctx 子目录浏览上下文 { dir, shareid, uk, seckey }，文件在子目录时必传
+ * @param {string} uaType 'browser'|'desktop'|'android'|'ios'（默认 'browser'）
  */
-export async function createDirectLink(cookie, urlOrCode, password, fsId, hooks = {}, ctx = {}) {
+export async function createDirectLink(cookie, urlOrCode, password, fsId, hooks = {}, ctx = {}, uaType = 'browser') {
   const { surl, password: urlPwd } = parseShareInput(urlOrCode);
   const pwd = (password || urlPwd || '').trim();
-  const client = createClient(cookie);
+  const client = createClient(cookie, { uaType });
 
   const share = await fetchShareList(client, surl, pwd, ctx);
   const target = fsId
@@ -400,15 +406,19 @@ export async function createDirectLink(cookie, urlOrCode, password, fsId, hooks 
 /**
  * 批量为多个文件生成直链：只请求一次 wxlist + 一次 tplconfig，
  * 再逐个 sharedownload，避免每个文件重复拉文件列表与签名（减少风控触发）。
+ * @param {string} cookie 账号 Cookie
+ * @param {string} urlOrCode 分享链接或分享码
+ * @param {string} password 提取码
  * @param {string[]} fsIds 目标文件 fs_id 列表
  * @param {object} hooks { validateFile(file) } 逐文件校验（如卡密大小限制）
  * @param {object} ctx 子目录上下文 { dir, shareid, uk, seckey }
+ * @param {string} uaType 'browser'|'desktop'|'android'|'ios'（默认 'browser'）
  * @returns {{surl, password, results: Array<{fsId, ok, name?, size?, dlink?, message?}>}}
  */
-export async function createDirectLinksBatch(cookie, urlOrCode, password, fsIds, hooks = {}, ctx = {}) {
+export async function createDirectLinksBatch(cookie, urlOrCode, password, fsIds, hooks = {}, ctx = {}, uaType = 'browser') {
   const { surl, password: urlPwd } = parseShareInput(urlOrCode);
   const pwd = (password || urlPwd || '').trim();
-  const client = createClient(cookie);
+  const client = createClient(cookie, { uaType });
 
   const share = await fetchShareList(client, surl, pwd, ctx);
   const { sign, timestamp } = await fetchSign(client, surl, { shareid: share.shareid, uk: share.uk });

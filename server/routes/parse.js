@@ -107,7 +107,7 @@ router.post('/list', async (req, res) => {
     if (!url) return res.status(400).json({ ok: false, message: '请输入分享链接' });
 
     const { share, row } = await withAccountFailover(req, async (row, cookie) => {
-      const share = await resolveShare(cookie, url, password, dirContext(req.body));
+      const share = await resolveShare(cookie, url, password, dirContext(req.body), row.ua_type || 'browser');
       markAccountUsed(row.id);
       setAccountStatus(row.id, 'ok', 'Cookie 有效');
       const firstFile = share.files.find((f) => !f.isDir) || share.files[0];
@@ -158,7 +158,7 @@ router.post('/link', async (req, res) => {
         validateFile: (file) => {
           if (req.card) assertFileSize(req.card, file.size);
         },
-      }, dirContext(req.body));
+      }, dirContext(req.body), row.ua_type || 'browser');
       markAccountUsed(row.id);
       setAccountStatus(row.id, 'ok', 'Cookie 有效');
       addLog({
@@ -214,7 +214,7 @@ router.post('/batch', async (req, res) => {
       // 目标文件：未传 fs_ids 时取当前目录全部文件（批量接口只处理文件，忽略文件夹）
       let fsIds = (fs_ids || []).map(String);
       if (!fsIds.length) {
-        const share0 = await resolveShare(cookie, url, password, browseCtx);
+        const share0 = await resolveShare(cookie, url, password, browseCtx, row.ua_type || 'browser');
         fsIds = share0.files.filter((f) => !f.isDir).map((f) => f.fsId);
         if (!fsIds.length) {
           return { results: [], row };
@@ -226,7 +226,7 @@ router.post('/batch', async (req, res) => {
         validateFile: (file) => {
           if (req.card) assertFileSize(req.card, file.size);
         },
-      }, browseCtx);
+      }, browseCtx, row.ua_type || 'browser');
 
       const ctx = logContext(req, row);
       for (const r of batch.results) {
