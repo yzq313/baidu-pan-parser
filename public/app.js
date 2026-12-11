@@ -428,7 +428,7 @@ async function createLink(fsId, btn) {
 }
 
 function updateGateUsage(usage) {
-  if (!state.card.info) return;
+  if (!usage || !state.card?.info) return;
   state.card.info.usedCount = usage.usedCount;
   state.card.info.usedPoints = usage.usedPoints;
   state.card.info.totalUses = usage.totalUses;
