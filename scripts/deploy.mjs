@@ -85,6 +85,27 @@ conn.on('ready', async () => {
     }
 
     console.log(`\n部署完成: http://${cfg.host}:${APP_PORT}`);
+
+    // 部署成功后自动发布 GitHub Release
+    try {
+      console.log('\n📦 自动发布 GitHub Release...');
+      const { spawn } = require('child_process');
+      const release = spawn('node', ['scripts/release-latest.mjs'], {
+        cwd: __dirname,
+        stdio: 'inherit',
+        shell: true,
+      });
+      release.on('close', (code) => {
+        if (code !== 0) {
+          console.warn('发布 GitHub Release 失败（不影响部署）');
+        } else {
+          console.log('✅ GitHub Release 发布成功');
+        }
+      });
+    } catch (e) {
+      console.warn('发布 GitHub Release 失败（不影响部署）:', e.message);
+    }
+
     conn.end();
   } catch (err) {
     console.error('部署失败:', err.message);
