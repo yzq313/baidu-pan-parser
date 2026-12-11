@@ -330,12 +330,8 @@ let editingAccountId = null;
 
 function resetAccountModal() {
   $('accCookie').value = '';
-  $('accUsername').value = '';
   $('accName').value = '';
   $('accUaType').value = 'browser';
-  state.probe = null;
-  $('accProbeResult').style.display = 'none';
-  $('accProbeResult').textContent = '';
 }
 
 /** 添加模式 */
@@ -352,17 +348,16 @@ function openAccountModal() {
   setTimeout(() => $('accCookie').focus(), 80);
 }
 
-/** 编辑模式：修改备注 / 用户名 / Cookie（可留空） */
+/** 编辑模式：修改备注 / Cookie（可留空） */
 function openAccountManage(acc) {
   editingAccountId = acc.id;
   resetAccountModal();
   $('accountModalTitle').textContent = `账号管理 · ${acc.username || acc.name || `#${acc.id}`}`;
-  $('accountModalSub').textContent = '修改备注与百度用户名；Cookie 留空则保留现有，填入新 Cookie 会自动校验并刷新账号信息。';
+  $('accountModalSub').textContent = 'Cookie 留空则保留现有，填入新 Cookie 会自动校验并刷新账号信息。';
   $('accCookieLabel').textContent = '① 百度网盘 Cookie（留空则保留现有）';
-  $('accCookie').placeholder = '留空不修改；粘贴新 Cookie 自动校验并刷新用户名 / 容量 / 会员状态';
+  $('accCookie').placeholder = '留空不修改；粘贴新 Cookie 自动校验';
   $('accName').value = acc.name === acc.username ? '' : (acc.name || '');
-  $('accUsername').value = acc.username || '';
-  $('accName').placeholder = '留空则使用百度用户名';
+  $('accName').placeholder = '账号备注（可选）';
   $('accUaType').value = acc.ua_type || 'browser';
   $('accSave').textContent = '保存修改';
   $('accDefault').checked = !!acc.isDefault;
@@ -375,44 +370,7 @@ function closeAccountModal() {
   $('accountModal').classList.remove('show');
 }
 
-/** 根据 Cookie 自动获取百度用户名（不落库） */
-async function probeAccount() {
-  const cookie = $('accCookie').value.trim();
-  if (!cookie) return toast('请先粘贴百度网盘 Cookie', 'error');
-  if (!/BDUSS=/.test(cookie)) return toast('Cookie 中未找到 BDUSS，请复制完整 Cookie', 'error');
-
-  const btn = $('accProbe');
-  const box = $('accProbeResult');
-  box.style.display = '';
-  box.className = 'probe-result';
-  box.textContent = '正在向百度查询账号信息…';
-  setBtnLoading(btn, true, '识别中…');
-  try {
-    const res = await adminApi('/api/admin/accounts/preview', { method: 'POST', body: { cookie } });
-    const d = res.data || {};
-    state.probe = d;
-    $('accUsername').value = d.username || '';
-    if (d.valid) {
-      const parts = [];
-      if (d.username) parts.push(`百度用户名：<b>${escapeHtml(d.username)}</b>`);
-      if (d.uid) parts.push(`UID：${escapeHtml(d.uid)}`);
-      if (d.quotaTotal) parts.push(`容量：${formatSize(d.quotaUsed)} / ${formatSize(d.quotaTotal)}`);
-      box.className = 'probe-result ok';
-      box.innerHTML = parts.length ? `识别成功 · ${parts.join(' · ')}` : '识别成功，但百度未返回用户名，可手动填写';
-      toast('已自动获取百度用户名', 'success');
-    } else {
-      box.className = 'probe-result fail';
-      box.innerHTML = `Cookie 校验未通过：${escapeHtml(d.message || '请重新复制 Cookie')}${d.username ? `<br>识别到的用户名：<b>${escapeHtml(d.username)}</b>` : ''}`;
-    }
-  } catch (err) {
-    state.probe = null;
-    box.className = 'probe-result fail';
-    box.textContent = `识别失败：${err.message}`;
-  } finally {
-    setBtnLoading(btn, false);
-  }
-}
-
+/** 添加 / 编辑账号 */
 async function saveAccount() {
   const cookie = $('accCookie').value.trim();
   const name = $('accName').value.trim();
@@ -421,13 +379,11 @@ async function saveAccount() {
 
   /* ---- 编辑模式：改备注 / 用户名 / Cookie（可选） ---- */
   if (editingAccountId) {
-    const username = $('accUsername').value.trim();
     const body = { is_default: isDefault, ua_type: uaType };
     if (name) body.name = name;
-    if (username) body.username = username;
     if (cookie) body.cookie = cookie;
-    if (!cookie && !name && !username) {
-      return toast('请至少修改备注、用户名或粘贴新 Cookie', 'error');
+    if (!cookie && !name) {
+      return toast('请至少修改备注或粘贴新 Cookie', 'error');
     }
     if (cookie && !/BDUSS=/.test(cookie)) {
       return toast('Cookie 中未找到 BDUSS 字段，请确认复制了完整 Cookie', 'error');
@@ -446,18 +402,8 @@ async function saveAccount() {
 
   /* ---- 添加模式 ---- */
   if (!cookie) return toast('请填写百度网盘 Cookie', 'error');
-
-  let username = $('accUsername').value.trim();
-  // 未点击识别时，保存前自动获取一次百度用户名
-  if (!username) {
-    try {
-      const res = await adminApi('/api/admin/accounts/preview', { method: 'POST', body: { cookie } });
-      username = res.data?.username || '';
-      $('accUsername').value = username;
-      state.probe = res.data;
-    } catch {
-      // 保存接口会再尝试识别一次，这里不阻断
-    }
+  if (!/BDUSS=/.test(cookie)) {
+    return toast('Cookie 中未找到 BDUSS 字段，请确认复制了完整 Cookie', 'error');
   }
 
   const btn = $('accSave');
@@ -465,7 +411,7 @@ async function saveAccount() {
   try {
     const res = await adminApi('/api/admin/accounts', {
       method: 'POST',
-      body: { name, username, cookie, is_default: isDefault, ua_type: uaType },
+      body: { name, cookie, is_default: isDefault, ua_type: uaType },
     });
     toast(res.message || '账号添加成功', 'success');
     closeAccountModal();
@@ -871,14 +817,9 @@ function bindEvents() {
     } catch (err) { toast(err.message, 'error'); }
     finally { setBtnLoading(btn, false); }
   });
-  $('accProbe').addEventListener('click', probeAccount);
-  // Cookie 变动后旧的识别结果失效，清空用户名与提示
+  // Cookie 变动后清空用户名输入
   $('accCookie').addEventListener('input', () => {
-    state.probe = null;
     $('accUsername').value = '';
-    const box = $('accProbeResult');
-    box.style.display = 'none';
-    box.textContent = '';
   });
   $('accCancel').addEventListener('click', closeAccountModal);
   $('accSave').addEventListener('click', saveAccount);
