@@ -2,7 +2,7 @@
  * 一键部署：上传 tar -> 解压 -> npm install -> pm2 启动 -> 健康检查
  * 凭据走环境变量：BP_SSH_HOST / BP_SSH_PORT / BP_SSH_USER / BP_SSH_PASS
  */
-import { execSync } from 'node:child_process';
+import { execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { Client } from 'ssh2';
 import { fileURLToPath } from 'node:url';
