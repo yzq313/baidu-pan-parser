@@ -91,6 +91,10 @@ if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 
 if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'role')) {
   db.exec(`ALTER TABLE accounts ADD COLUMN role TEXT DEFAULT 'all'`);
 }
+// User-Agent 类型：browser / android / ios
+if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'ua_type')) {
+  db.exec(`ALTER TABLE accounts ADD COLUMN ua_type TEXT DEFAULT 'browser'`);
+}
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS parse_logs (
@@ -237,15 +241,15 @@ export const cardStmt = {
 
 const stmt = {
   insert: db.prepare(`
-    INSERT INTO accounts (name, cookie, username, bdstoken, uid, avatar, quota_total, quota_used, status, status_msg, is_default, vip_type, enabled)
-    VALUES (@name, @cookie, @username, @bdstoken, @uid, @avatar, @quota_total, @quota_used, @status, @status_msg, @is_default, @vip_type, @enabled)
+    INSERT INTO accounts (name, cookie, username, bdstoken, uid, avatar, quota_total, quota_used, status, status_msg, is_default, ua_type, vip_type, enabled)
+    VALUES (@name, @cookie, @username, @bdstoken, @uid, @avatar, @quota_total, @quota_used, @status, @status_msg, @is_default, @ua_type, @vip_type, @enabled)
   `),
   list: db.prepare(`SELECT * FROM accounts ORDER BY is_default DESC, id ASC`),
   get: db.prepare(`SELECT * FROM accounts WHERE id = ?`),
   remove: db.prepare(`DELETE FROM accounts WHERE id = ?`),
   update: db.prepare(`
     UPDATE accounts SET name=@name, username=@username, bdstoken=@bdstoken, uid=@uid, avatar=@avatar,
-      quota_total=@quota_total, quota_used=@quota_used, status=@status, status_msg=@status_msg, vip_type=@vip_type,
+      quota_total=@quota_total, quota_used=@quota_used, status=@status, status_msg=@status_msg, ua_type=@ua_type, vip_type=@vip_type,
       enabled=@enabled, updated_at=datetime('now','localtime') WHERE id=@id
   `),
   setEnabled: db.prepare(`UPDATE accounts SET enabled=@enabled, updated_at=datetime('now','localtime') WHERE id=@id`),
@@ -320,6 +324,7 @@ export function publicAccount(row) {
     quotaUsed: row.quota_used,
     status: row.status,
     statusMsg: row.status_msg,
+    uaType: row.ua_type || 'browser',
     vipType: row.vip_type === undefined || row.vip_type === null ? -1 : Number(row.vip_type),
     enabled: row.enabled === undefined || row.enabled === null ? true : !!row.enabled,
     role: row.role || 'all',
@@ -345,7 +350,7 @@ export function getAccountCookie(id) {
   return decryptCookie(row.cookie);
 }
 
-export function createAccount({ name, cookie, username = '', bdstoken = '', uid = '', avatar = '', quota_total = 0, quota_used = 0, status = 'unknown', status_msg = '', is_default = 0, vip_type = -1, enabled = 1 }) {
+export function createAccount({ name, cookie, username = '', bdstoken = '', uid = '', avatar = '', quota_total = 0, quota_used = 0, status = 'unknown', status_msg = '', is_default = 0, ua_type = 'browser', vip_type = -1, enabled = 1 }) {
   const info = stmt.insert.run({
     name,
     cookie: encryptCookie(cookie),
@@ -358,6 +363,7 @@ export function createAccount({ name, cookie, username = '', bdstoken = '', uid 
     status,
     status_msg,
     is_default,
+    ua_type,
     vip_type,
     enabled,
   });
@@ -378,6 +384,7 @@ export function updateAccount(id, patch) {
     quota_used: patch.quota_used ?? row.quota_used,
     status: patch.status ?? row.status,
     status_msg: patch.status_msg ?? row.status_msg,
+    ua_type: patch.ua_type ?? row.ua_type ?? 'browser',
     vip_type: patch.vip_type ?? row.vip_type ?? -1,
     enabled: patch.enabled === undefined ? (row.enabled === undefined || row.enabled === null ? 1 : row.enabled) : (patch.enabled ? 1 : 0),
   };

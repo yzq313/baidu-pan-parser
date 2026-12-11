@@ -210,7 +210,8 @@ function renderAccounts() {
       ? `<img src="${escapeHtml(a.avatar)}" alt="" onerror="this.replaceWith(document.createTextNode('${escapeHtml(initial)}'))">`
       : escapeHtml(initial);
     const remark = a.name && a.name !== title ? `备注：${a.name}` : '';
-    const subtitle = [remark, a.uid || 'uid 未识别'].filter(Boolean).join(' · ');
+    const uaBadge = a.uaType && a.uaType !== 'browser' ? `<span class="ua-badge ua-${a.uaType}" title="User-Agent 来源：${a.uaType === 'android' ? 'Android 客户端' : 'iOS 客户端'}">${a.uaType === 'android' ? 'Android' : 'iOS'}</span>` : '';
+    const subtitle = [uaBadge, remark, a.uid || 'uid 未识别'].filter(Boolean).join(' · ');
     const st = { ok: ['ok', '正常'], error: ['err', '异常'], unknown: ['idle', '未检测'] }[a.status] || ['idle', '未检测'];
     const vip = VIP_BADGE[a.vipType];
     const ROLE_LABEL = { all: ['通用', '通用：浏览文件 + 生成直链'], browse: ['仅浏览', '仅浏览：只获取文件列表，不生成直链'], download: ['仅下载', '仅下载：只生成直链（会员号推荐）'] };
@@ -331,6 +332,7 @@ function resetAccountModal() {
   $('accCookie').value = '';
   $('accUsername').value = '';
   $('accName').value = '';
+  $('accUaType').value = 'browser';
   state.probe = null;
   $('accProbeResult').style.display = 'none';
   $('accProbeResult').textContent = '';
@@ -361,6 +363,7 @@ function openAccountManage(acc) {
   $('accName').value = acc.name === acc.username ? '' : (acc.name || '');
   $('accUsername').value = acc.username || '';
   $('accName').placeholder = '留空则使用百度用户名';
+  $('accUaType').value = acc.ua_type || 'browser';
   $('accSave').textContent = '保存修改';
   $('accDefault').checked = !!acc.isDefault;
   $('accountModal').classList.add('show');
@@ -414,11 +417,12 @@ async function saveAccount() {
   const cookie = $('accCookie').value.trim();
   const name = $('accName').value.trim();
   const isDefault = $('accDefault').checked;
+  const uaType = $('accUaType').value;
 
   /* ---- 编辑模式：改备注 / 用户名 / Cookie（可选） ---- */
   if (editingAccountId) {
     const username = $('accUsername').value.trim();
-    const body = { is_default: isDefault };
+    const body = { is_default: isDefault, ua_type: uaType };
     if (name) body.name = name;
     if (username) body.username = username;
     if (cookie) body.cookie = cookie;
@@ -461,7 +465,7 @@ async function saveAccount() {
   try {
     const res = await adminApi('/api/admin/accounts', {
       method: 'POST',
-      body: { name, username, cookie, is_default: isDefault },
+      body: { name, username, cookie, is_default: isDefault, ua_type: uaType },
     });
     toast(res.message || '账号添加成功', 'success');
     closeAccountModal();

@@ -374,6 +374,15 @@
         <label class="field-label" for="accName">③ 自定义备注（可选）</label>
         <input type="text" class="input" id="accName" placeholder="例如：主号 / 备用号；留空则使用百度用户名" autocomplete="off">
       </div>
+      <div class="field">
+        <label class="field-label" for="accUaType">④ User-Agent 类型（Cookie 来源）</label>
+        <select class="select" id="accUaType">
+          <option value="browser">浏览器（推荐网页版 Cookie）</option>
+          <option value="android">Android 客户端（原生 App Cookie）</option>
+          <option value="ios">iOS 客户端（原生 App Cookie）</option>
+        </select>
+        <p class="field-hint" style="color:#666;font-size:13px;margin:4px 0 0">若 Cookie 来自浏览器 F12 Network，选「浏览器」；若来自手机客户端抓包，选对应平台</p>
+      </div>
       <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer"><input type="checkbox" id="accDefault" style="width:14px;height:14px;accent-color:var(--blue)">设为默认账号（解析时优先使用）</label>
     </div>
     <div class="modal-foot">

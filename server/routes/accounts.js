@@ -150,7 +150,7 @@ router.post('/preview', async (req, res) => {
 /** POST /api/admin/accounts  添加账号 */
 router.post('/', async (req, res) => {
   try {
-    const { name, cookie, username, is_default } = req.body || {};
+    const { name, cookie, username, is_default, ua_type } = req.body || {};
     const normalized = normalizeCookie(cookie);
     if (!normalized) {
       return res.status(400).json({ ok: false, message: '请填写百度账号 Cookie' });
@@ -176,6 +176,7 @@ router.post('/', async (req, res) => {
       status: check.ok ? 'ok' : 'error',
       status_msg: check.message,
       is_default: is_default ? 1 : 0,
+      ua_type: ua_type || 'browser',
       vip_type: check.ok ? (info.vipType ?? -1) : -1,
     });
 
@@ -202,6 +203,12 @@ router.put('/:id', async (req, res) => {
     const patch = {};
     if (req.body?.name !== undefined && String(req.body.name).trim()) patch.name = String(req.body.name).trim();
     if (req.body?.username !== undefined && String(req.body.username).trim()) patch.username = String(req.body.username).trim();
+    if (req.body?.ua_type !== undefined && String(req.body.ua_type).trim()) {
+      const uaType = String(req.body.ua_type).trim();
+      if (['browser', 'android', 'ios'].includes(uaType)) {
+        patch.ua_type = uaType;
+      }
+    }
     if (req.body?.cookie !== undefined && String(req.body.cookie).trim()) {
       const normalized = normalizeCookie(req.body.cookie);
       const check = await checkAccount(normalized);

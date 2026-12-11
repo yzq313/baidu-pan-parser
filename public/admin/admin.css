@@ -575,3 +575,24 @@
   padding: 4px 0;
 }
 .switch-row input { width: 15px; height: 15px; accent-color: var(--blue); }
+
+/* ---------- User-Agent 类型徽标 ---------- */
+.ua-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1.5px 6px;
+  border-radius: 8px;
+  vertical-align: middle;
+  margin-right: 4px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.ua-badge.ua-android {
+  background: rgba(76, 175, 80, 0.15);
+  color: #2e7d32;
+}
+.ua-badge.ua-ios {
+  background: rgba(33, 150, 243, 0.15);
+  color: #1565c0;
+}
