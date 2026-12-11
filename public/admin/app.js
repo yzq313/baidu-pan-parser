@@ -150,6 +150,9 @@ async function loadOverview() {
     $('ovAccountOk').textContent = d.accounts.ok;
     $('ovCardTotal').textContent = d.cards.total;
     $('ovCardActive').textContent = d.cards.active;
+    $('ovVolumeTotal').textContent = formatSize(d.volume?.totalBytes || 0);
+    $('ovVolume24h').textContent = formatSize(d.volume?.bytes24h || 0);
+    $('ovVolume24h').title = d.volume?.count24h ? `24 小时内成功解析 ${d.volume.count24h} 条` : '暂无解析';
     $('accountCount').textContent = d.accounts.total;
     $('cardCount').textContent = d.cards.total;
 

@@ -268,7 +268,26 @@ const stmt = {
     WHERE ok = 1 AND account_id IS NOT NULL
     GROUP BY account_id
   `),
+  // 全站解析量：总数 + 最近 24 小时（滚动窗口，非自然日）
+  globalVolume: db.prepare(`
+    SELECT
+      COALESCE(SUM(file_size), 0) AS total_bytes,
+      COALESCE(SUM(CASE WHEN created_at >= datetime('now', 'localtime', '-24 hours') THEN file_size ELSE 0 END), 0) AS bytes_24h,
+      COALESCE(COUNT(CASE WHEN created_at >= datetime('now', 'localtime', '-24 hours') THEN 1 END), 0) AS count_24h
+    FROM parse_logs
+    WHERE ok = 1
+  `),
 };
+
+/** 全站解析量统计：总解析字节、24 小时字节与次数 */
+export function globalParseVolume() {
+  const row = stmt.globalVolume.get();
+  return {
+    totalBytes: Number(row.total_bytes),
+    bytes24h: Number(row.bytes_24h),
+    count24h: Number(row.count_24h),
+  };
+}
 
 /** 对外返回时抹掉 cookie 密文，只暴露掩码 */
 export function maskCookie(cookie) {
