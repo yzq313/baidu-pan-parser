@@ -303,9 +303,13 @@ router.post('/vip', async (req, res) => {
       return res.status(400).json({ ok: false, message: '该账号不是会员账号' });
     }
 
-    // 检查今日转存限额
+    // 检查今日转存限额（跨天重置）
     const transferLimitPerDay = 100; // 可配置
-    if (vipAccount.transfer_count >= transferLimitPerDay) {
+    const today = new Date().toISOString().split('T')[0];
+    const lastTransferDate = vipAccount.last_transfer_at ? new Date(vipAccount.last_transfer_at).toISOString().split('T')[0] : null;
+    const transferCount = lastTransferDate === today ? (vipAccount.transfer_count || 0) : 0;
+    
+    if (transferCount >= transferLimitPerDay) {
       logCardReject(fp, 'parse_vip', url);
       return res.status(429).json({
         ok: false,
@@ -374,6 +378,7 @@ router.post('/vip', async (req, res) => {
       ok: true,
       message: `VIP 转存生成 ${okCount} 个不限速直链`,
       data: linkResults.filter((l) => l.ok),
+      usage: req.card?.usage || { usedCount: 0, usedPoints: 0, totalUses: 0, maxPoints: 0 },
     });
   } catch (err) {
     handleError(res, err, {
