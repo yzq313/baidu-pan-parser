@@ -19,6 +19,8 @@ import {
   getSettings,
   listAccounts,
 } from './db.js';
+import * as dbModule from './db.js';
+import { injectDbModule } from './baidu/client.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
@@ -86,6 +88,9 @@ app.use((err, req, res, next) => {
 
 // 首次启动初始化默认管理员
 const adminInit = ensureDefaultAdmin();
+
+// 注入 db 模块到 baidu/client.js（避免循环依赖）
+injectDbModule(dbModule);
 
 app.listen(PORT, HOST, () => {
   console.log('');

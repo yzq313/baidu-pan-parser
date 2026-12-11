@@ -4,10 +4,12 @@
  *
  * 风控缓解：
  *  - 控制面请求（解析/签名/直链获取）全局节流，默认最小间隔 2 秒（BP_MIN_INTERVAL_MS 可调）
- *  - 可选 http(s) 代理（BP_PROXY），只用于控制面；下载直链直连，不拖慢 SVIP 全速
+ *  - 可选 http(s)/socks5 代理（后台设置或 BP_PROXY 环境变量），只用于控制面；下载直链直连
+ *  - 代理配置支持运行时热切换（后台修改设置后立即生效，无需重启）
  */
 import axios from 'axios';
 import { HttpsProxyAgent } from 'https-proxy-agent';
+import { SocksProxyAgent } from 'socks-proxy-agent';
 
 export const UA_PAN = 'netdisk';
 export const UA_SIGN = 'netdisk;pan.baidu.com';
@@ -64,29 +66,95 @@ function throttleGate() {
   return task;
 }
 
-/** BP_PROXY：http(s) 代理地址（如 http://user:pass@host:port），仅控制面使用 */
-const PROXY_URL = String(process.env.BP_PROXY || '').trim();
-let sharedProxyAgent = null;
-let proxyInitDone = false;
+/**
+ * 代理状态（运行时可热切换）
+ *  优先级：BP_PROXY 环境变量 > 后台数据库配置
+ *  每次 createClient 被调用时读取最新配置，代理对象按 URL 缓存避免重复创建
+ */
+const ENV_PROXY = String(process.env.BP_PROXY || '').trim();
+const _agentCache = new Map(); // url -> agent 实例
 
-function getProxyAgent() {
-  if (!PROXY_URL) return null;
-  if (proxyInitDone) return sharedProxyAgent;
-  proxyInitDone = true;
+/** 根据代理 URL 获取（或复用缓存的）代理 agent */
+function buildAgent(url) {
+  if (!url) return null;
+  if (_agentCache.has(url)) return _agentCache.get(url);
   try {
-    sharedProxyAgent = new HttpsProxyAgent(PROXY_URL);
-    console.log(`百度控制面请求走代理：${PROXY_URL.replace(/\/\/[^@]*@/, '//***@')}`);
+    const agent = url.startsWith('socks')
+      ? new SocksProxyAgent(url)
+      : new HttpsProxyAgent(url);
+    _agentCache.set(url, agent);
+    return agent;
   } catch (err) {
-    sharedProxyAgent = null;
-    console.warn(`BP_PROXY 无效，已忽略代理：${err.message}`);
+    console.warn(`代理 URL 无效，已忽略：${err.message}`);
+    return null;
   }
-  return sharedProxyAgent;
+}
+
+/**
+ * 获取当前生效的代理 URL。
+ *  - BP_PROXY 环境变量优先（部署脚本设置的不受后台干扰）
+ *  - 否则读数据库 settings（proxy_url + proxy_enabled）
+ *  - 返回空字符串表示不走代理
+ */
+export function getActiveProxyUrl() {
+  if (ENV_PROXY) return ENV_PROXY;
+  try {
+    const dbMod = _dbModule;
+    if (!dbMod) return '';
+    const s = dbMod.getSettings();
+    if (s.proxy_enabled === '1' && s.proxy_url) return s.proxy_url.trim();
+  } catch { /* db 未就绪时忽略 */ }
+  return '';
+}
+
+/** @deprecated 保留别名，内部直接用 getActiveProxyUrl */
+function getActiveProxyUrlSync() {
+  return getActiveProxyUrl();
+}
+
+/** db 模块引用（由 server/index.js 在启动时注入，避免循环依赖） */
+let _dbModule = null;
+export function injectDbModule(mod) { _dbModule = mod; }
+
+/** 测试代理连通性：返回出口 IP 归属地信息与延迟；出错时抛 BaiduError */
+export async function testProxy(proxyUrl) {
+  const url = String(proxyUrl || '').trim();
+  if (!url) throw new BaiduError('请先填写代理地址', { code: 'PROXY_EMPTY', status: 400 });
+  const started = Date.now();
+  const inst = axios.create({ timeout: 12000, validateStatus: () => true });
+  const agent = buildAgent(url);
+  if (agent) {
+    inst.defaults.httpsAgent = agent;
+    inst.defaults.httpAgent = agent;
+    inst.defaults.proxy = false;
+  }
+  try {
+    // ip-api 免费接口（http），返回归属国家/运营商/经纬度
+    const res = await inst.get('http://ip-api.com/json/?lang=zh-CN&fields=status,country,countryCode,regionName,city,isp,query');
+    const latency = Date.now() - started;
+    const d = res.data || {};
+    if (d.status !== 'success') throw new BaiduError(`代理返回异常：${d.message || JSON.stringify(d)}`, { code: 'PROXY_BAD_RESPONSE', status: 502 });
+    return {
+      ok: true,
+      latency_ms: latency,
+      exit_ip: d.query || '',
+      country: d.country || '',
+      country_code: d.countryCode || '',
+      region: d.regionName || '',
+      city: d.city || '',
+      isp: d.isp || '',
+      is_cn: d.countryCode === 'CN',
+    };
+  } catch (err) {
+    if (err instanceof BaiduError) throw err;
+    throw new BaiduError(`代理连接失败：${err.message}`, { code: 'PROXY_UNREACHABLE', status: 502 });
+  }
 }
 
 /**
  * 用账号 Cookie 构建一个 axios 实例
  * @param {string} cookie 原始 Cookie 字符串
- * @param {object} opts { throttle=true 全局节流, proxy=true 走 BP_PROXY 代理 }
+ * @param {object} opts { throttle=true 全局节流, proxy=true 走代理 }
  *   下载直链拉流应传 { throttle: false, proxy: false }（dlink 下载不限流不绕道）
  */
 export function createClient(cookie, opts = {}) {
@@ -99,16 +167,18 @@ export function createClient(cookie, opts = {}) {
       'Accept-Language': 'zh-CN,zh;q=0.9',
       'X-Requested-With': 'XMLHttpRequest',
     },
-    // 不自动跟随重定向，便于查看 Location
     maxRedirects: 5,
     validateStatus: () => true,
   });
 
-  const agent = proxy ? getProxyAgent() : null;
-  if (agent) {
-    inst.defaults.httpsAgent = agent;
-    inst.defaults.httpAgent = agent;
-    inst.defaults.proxy = false; // 统一走 agent，避免 axios 内置 proxy 二次处理
+  if (proxy) {
+    const proxyUrl = getActiveProxyUrlSync();
+    const agent = buildAgent(proxyUrl);
+    if (agent) {
+      inst.defaults.httpsAgent = agent;
+      inst.defaults.httpAgent = agent;
+      inst.defaults.proxy = false;
+    }
   }
 
   if (throttle && MIN_INTERVAL_MS > 0) {

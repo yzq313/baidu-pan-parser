@@ -567,6 +567,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   announcement: '',
   card_required: '1',
   footer_text: '仅供学习交流，请遵守《百度网盘用户服务协议》。',
+  // 代理设置（控制面使用，下载直连）
+  proxy_url: '',      // http(s)://[user:pass@]host:port 或 socks5://...
+  proxy_enabled: '0', // '1' 启用 / '0' 停用
 });
 
 /** 公开给未登录访客的设置（不含任何敏感项） */

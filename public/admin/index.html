@@ -300,6 +300,26 @@
             </div>
             <button class="btn btn-primary btn-lg" id="saveSettingsBtn">保存设置</button>
           </div>
+
+          <div class="card" style="margin-top:18px">
+            <h2 class="card-title">国内 IP 代理</h2>
+            <p class="card-desc">解析请求（wxlist / 直链换取）将通过代理发起，降低百度对海外 IP 的风控。下载直链仍直连不走代理。</p>
+            <div class="field">
+              <label class="field-label" for="setProxyUrl">代理地址</label>
+              <input type="text" class="input" id="setProxyUrl" placeholder="http://user:pass@host:port 或 socks5://host:port" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="field">
+              <label class="switch-row">
+                <input type="checkbox" id="setProxyEnabled">
+                <span>启用代理（保存后立即对后续解析请求生效，无需重启）</span>
+              </label>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn" id="proxyTestBtn">测试连接</button>
+              <button class="btn btn-primary" id="saveProxyBtn">保存代理设置</button>
+            </div>
+            <div class="probe-result" id="proxyTestResult" style="display:none;margin-top:12px"></div>
+          </div>
         </section>
 
         <!-- ============ 修改密码 ============ -->

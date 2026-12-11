@@ -24,6 +24,7 @@ import {
   verifyPassword,
 } from '../db.js';
 import { cardLogs, cardStats, listCards, cleanupExpiredSessions } from '../cards.js';
+import { testProxy } from '../baidu/client.js';
 import accountsRouter from './accounts.js';
 import adminCardsRouter from './adminCards.js';
 
@@ -155,6 +156,24 @@ router.get('/records', (req, res) => {
       offset,
     },
   });
+});
+
+/* ---------------- 代理测试 ---------------- */
+
+/** POST /api/admin/proxy/test  测试代理连接性 */
+router.post('/proxy/test', async (req, res) => {
+  const proxyUrl = String(req.body?.proxy_url || '').trim();
+  if (!proxyUrl) {
+    return res.status(400).json({ ok: false, message: '请输入代理地址' });
+  }
+  try {
+    const result = await testProxy(proxyUrl);
+    res.json({ ok: true, message: '代理可用', data: result });
+  } catch (err) {
+    const msg = err.message || '代理测试失败';
+    const status = err.status || 400;
+    res.status(status).json({ ok: false, message: msg });
+  }
 });
 
 /* ---------------- 子路由：账号 / 卡密管理 ---------------- */

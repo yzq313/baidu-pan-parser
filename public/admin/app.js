@@ -751,6 +751,10 @@ async function loadSettings() {
     $('setAnnouncement').value = s.announcement || '';
     $('setFooter').value = s.footer_text || '';
     $('setCardRequired').checked = ['1', 'true', 'yes', 'on'].includes(String(s.card_required).toLowerCase());
+    // 代理设置
+    $('setProxyUrl').value = s.proxy_url || '';
+    $('setProxyEnabled').checked = s.proxy_enabled === '1';
+    $('proxyTestResult').style.display = 'none';
   } catch (err) { toast(`设置加载失败：${err.message}`, 'error'); }
 }
 
@@ -767,6 +771,22 @@ async function saveSettings() {
   try {
     await adminApi('/api/admin/settings', { method: 'PUT', body });
     toast('设置已保存，用户端刷新后生效', 'success');
+    await loadSettings();
+  } catch (err) { toast(err.message, 'error'); }
+  finally { setBtnLoading(btn, false); }
+}
+
+/** 保存代理设置（调用 /settings 接口） */
+async function saveProxySettings() {
+  const body = {
+    proxy_url: $('setProxyUrl').value.trim(),
+    proxy_enabled: $('setProxyEnabled').checked ? '1' : '0',
+  };
+  const btn = $('saveProxyBtn');
+  setBtnLoading(btn, true, '保存中');
+  try {
+    await adminApi('/api/admin/settings', { method: 'PUT', body });
+    toast('代理设置已保存（对后续解析立即生效）', 'success');
     await loadSettings();
   } catch (err) { toast(err.message, 'error'); }
   finally { setBtnLoading(btn, false); }
@@ -886,6 +906,35 @@ function bindEvents() {
   });
   $('refreshLogsBtn').addEventListener('click', loadLogs);
   $('saveSettingsBtn').addEventListener('click', saveSettings);
+  $('saveProxyBtn').addEventListener('click', saveProxySettings);
+  $('proxyTestBtn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const url = $('setProxyUrl').value.trim();
+    const box = $('proxyTestResult');
+    if (!url) { toast('请先填写代理地址', 'error'); return; }
+    box.style.display = '';
+    box.className = 'probe-result';
+    box.textContent = '正在测试，请稍候…';
+    setBtnLoading(btn, true, '测试中…');
+    try {
+      const res = await adminApi('/api/admin/proxy/test', { method: 'POST', body: { proxy_url: url } });
+      const d = res.data || {};
+      const isCn = d.is_cn;
+      box.className = `probe-result ${isCn ? 'ok' : 'fail'}`;
+      const parts = [];
+      if (d.exit_ip) parts.push(`出口 IP：<b>${escapeHtml(d.exit_ip)}</b>`);
+      parts.push(`归属地：${escapeHtml(d.country || '未知')}${d.region ? ' · ' + escapeHtml(d.region) : ''}${d.city ? ' · ' + escapeHtml(d.city) : ''}`);
+      if (d.isp) parts.push(`运营商：${escapeHtml(d.isp)}`);
+      parts.push(`延迟：${d.latency_ms} ms`);
+      parts.push(isCn ? '<span style="color:var(--green)">✓ 国内 IP</span>' : '<span style="color:var(--red)">✗ 非国内 IP</span>');
+      box.innerHTML = parts.join(' · ');
+    } catch (err) {
+      box.className = 'probe-result fail';
+      box.textContent = `测试失败：${err.message}`;
+    } finally {
+      setBtnLoading(btn, false);
+    }
+  });
   $('changePassBtn').addEventListener('click', changePassword);
 
   document.addEventListener('keydown', (e) => {
