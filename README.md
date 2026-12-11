@@ -158,6 +158,36 @@ sudo nginx -t
 sudo systemctl restart nginx
 ```
 
+#### 方式五：一键远程部署脚本（推荐用于更新已部署的服务器）
+
+**对已有服务器进行一键部署 / 更新**：
+
+```bash
+export BP_SSH_HOST=154.12.40.155        # 服务器 IP
+export BP_SSH_PORT=14199                 # SSH 端口
+export BP_SSH_USER=root                  # SSH 用户名
+export BP_SSH_PASS=epsyDROF3522         # SSH 密码
+export BP_PORT=3000                      # 应用端口（可选）
+
+node scripts/deploy.mjs
+```
+
+**脚本会自动完成**：
+1. ✅ 本地打包代码
+2. ✅ 上传到服务器
+3. ✅ npm install + pm2 启动
+4. ✅ 健康检查
+5. ✅ 推送到 GitHub
+6. ✅ 自动发布 Release
+7. ✅ **部署失败时自动回滚到上一版本**
+
+**部署与回滚机制**
+- 部署前：自动备份当前版本到 `.backup` 目录
+- 部署中：任何步骤失败都会触发自动回滚
+- 部署成功：清理备份目录，释放磁盘空间
+
+详见 `.workbuddy/memory/DEPLOY_ROLLBACK.md`
+
 ### 环境变量配置
 
 部署时可通过环境变量自定义行为：
