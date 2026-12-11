@@ -10,9 +10,13 @@ import {
   pickAccountExcluding,
   setAccountEnabled,
   setAccountStatus,
+  updateAccountTransferCount,
+  getAccount,
+  addTransferLog,
 } from '../db.js';
 import { BaiduError } from '../baidu/client.js';
 import { createDirectLink, createDirectLinksBatch, resolveShare } from '../baidu/parser.js';
+import { transferShare, getUnlimitedDownloadLink, transferAndGetLinks } from '../baidu/transfer.js';
 import { consumeCard, logCardReject, clientIp, fingerprintOf, assertFileSize } from '../cards.js';
 
 const router = express.Router();
@@ -267,6 +271,126 @@ router.post('/batch', async (req, res) => {
   } catch (err) {
     handleError(res, err, {
       context: logContext(req, err.accountRow || null),
+    });
+  }
+});
+
+/** POST /api/parse/vip  VIP 转存解析（需要会员账号 + 有效卡密） */
+router.post('/vip', async (req, res) => {
+  const { url, password } = req.body || {};
+  if (!url) return res.status(400).json({ ok: false, message: '请提供分享链接' });
+
+  const fp = fingerprintOf(req);
+  const ip = clientIp(req);
+
+  try {
+    // 1. 验证卡密
+    const cardRes = consumeCard(req, 1);
+    if (!cardRes.ok) {
+      logCardReject(fp, 'parse_vip', url);
+      return res.status(400).json(cardRes);
+    }
+
+    // 2. 选择 VIP 账号（需要会员且今日转存次数 < 100）
+    const vipAccount = pickAccountFor('download'); // download 角色的账号通常是会员
+    if (!vipAccount) {
+      logCardReject(fp, 'parse_vip', url);
+      return res.status(400).json({ ok: false, message: '暂无可用会员账号' });
+    }
+
+    if (!vipAccount.vip_type || vipAccount.vip_type < 1) {
+      logCardReject(fp, 'parse_vip', url);
+      return res.status(400).json({ ok: false, message: '该账号不是会员账号' });
+    }
+
+    // 检查今日转存限额
+    const transferLimitPerDay = 100; // 可配置
+    if (vipAccount.transfer_count >= transferLimitPerDay) {
+      logCardReject(fp, 'parse_vip', url);
+      return res.status(429).json({
+        ok: false,
+        message: `会员账号今日转存已达上限（${transferLimitPerDay}），请明天再试`,
+      });
+    }
+
+    const cookie = getAccountCookie(vipAccount.id);
+    if (!cookie) {
+      logCardReject(fp, 'parse_vip', url);
+      return res.status(400).json({ ok: false, message: '账号 Cookie 解密失败' });
+    }
+
+    // 3. 转存分享
+    const transferResult = await transferShare(cookie, url, password || '');
+    if (!transferResult.ok) throw new BaiduError(transferResult.message);
+
+    // 4. 生成不限速直链
+    const links = [];
+    for (const transferred of transferResult.transferredFiles) {
+      try {
+        const linkResult = await getUnlimitedDownloadLink(cookie, transferred.fs_id);
+        links.push({
+          name: transferred.filename,
+          size: transferred.size,
+          fsId: transferred.fs_id,
+          dlink: linkResult.dlink,
+          ok: true,
+        });
+
+        // 记录转存日志
+        addTransferLog({
+          account_id: vipAccount.id,
+          share_surl: transferResult.surl,
+          share_fs_id: '', // 原始文件 fs_id
+          target_fs_id: transferred.fs_id,
+          dlink: linkResult.dlink,
+          status: 'completed',
+        });
+      } catch (err) {
+        links.push({
+          name: transferred.filename,
+          size: transferred.size,
+          fsId: transferred.fs_id,
+          ok: false,
+          message: err.message,
+        });
+
+        addTransferLog({
+          account_id: vipAccount.id,
+          share_surl: transferResult.surl,
+          share_fs_id: '',
+          target_fs_id: transferred.fs_id,
+          status: 'failed',
+          error_msg: err.message,
+        });
+      }
+    }
+
+    // 5. 更新转存计数
+    updateAccountTransferCount(vipAccount.id);
+    markAccountUsed(vipAccount.id);
+
+    // 6. 记录解析日志
+    const okCount = links.filter((l) => l.ok).length;
+    addLog({
+      surl: transferResult.surl,
+      account_id: vipAccount.id,
+      ok: true,
+      message: `VIP 转存成功（${okCount}/${links.length}）`,
+      ip,
+      fingerprint: fp,
+      card_mask: req.card?.mask || '',
+      account_name: vipAccount.name,
+    });
+
+    res.json({
+      ok: true,
+      message: `VIP 转存生成 ${okCount} 个不限速直链`,
+      data: links.filter((l) => l.ok),
+    });
+  } catch (err) {
+    handleError(res, err, {
+      surl: url,
+      context: { ip, fingerprint: fp, card_mask: req.card?.mask || '' },
     });
   }
 });

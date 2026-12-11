@@ -22,6 +22,263 @@ admin / admin123
 
 ⚠️ 默认密码仅用于首次登录，请在后台「修改密码」中立即更换。也可用环境变量 `BP_ADMIN_USER` / `BP_ADMIN_PASSWORD` 指定初始账号密码（仅在没有管理员时生效）。
 
+## 一键部署
+
+### Windows（本地快速启动）
+
+**双击 `start.bat` 一键启动。** 脚本会自动：
+- 检测 Node.js 环境
+- 首次运行时自动执行 `npm install` 安装依赖
+- 启动服务并自动打开浏览器访问 `http://localhost:3000`
+
+#### 手动启动（命令行）
+```bash
+npm install
+npm start
+```
+
+### Linux / macOS / Docker 部署
+
+#### 方式一：直接 Node 运行
+```bash
+git clone <repo-url>
+cd baidu-pan-parser
+npm install
+npm start
+# 访问 http://localhost:3000
+```
+
+#### 方式二：Docker 容器（推荐用于生产环境）
+
+**一键启动**（无需编写 Dockerfile）：
+```bash
+docker run -d \
+  --name baidu-parser \
+  -p 3000:3000 \
+  -v baidu-parser-data:/app/data \
+  -e BP_ADMIN_USER=admin \
+  -e BP_ADMIN_PASSWORD=your_password \
+  node:18-alpine sh -c "cd /app && npm install && npm start"
+```
+
+**或者创建 Dockerfile 后构建**：
+```dockerfile
+FROM node:18-alpine
+WORKDIR /app
+COPY . .
+RUN npm install --production
+EXPOSE 3000
+CMD ["npm", "start"]
+```
+
+```bash
+docker build -t baidu-pan-parser .
+docker run -d -p 3000:3000 -v baidu-parser-data:/app/data baidu-pan-parser
+```
+
+访问：`http://localhost:3000`
+
+#### 方式三：systemd 服务（Linux）
+
+**创建服务文件** `/etc/systemd/system/baidu-pan-parser.service`：
+```ini
+[Unit]
+Description=Baidu Pan Parser Service
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/home/www/baidu-pan-parser
+Environment="PATH=/usr/local/bin:/usr/bin"
+Environment="PORT=3000"
+Environment="BP_ADMIN_USER=admin"
+Environment="BP_ADMIN_PASSWORD=your_password"
+Environment="BP_SECRET_KEY=your_secret_key_at_least_32_chars"
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+**启动服务**：
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable baidu-pan-parser
+sudo systemctl start baidu-pan-parser
+sudo systemctl status baidu-pan-parser
+```
+
+#### 方式四：Nginx 反向代理（生产环境）
+
+**Nginx 配置** `/etc/nginx/sites-available/baidu-pan-parser`：
+```nginx
+upstream baidu_pan_backend {
+    server localhost:3000;
+}
+
+server {
+    listen 80;
+    server_name your-domain.com;
+    
+    # 重定向 HTTPS（可选）
+    return 301 https://$server_name$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name your-domain.com;
+    
+    ssl_certificate /path/to/cert.pem;
+    ssl_certificate_key /path/to/key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+    
+    location / {
+        proxy_pass http://baidu_pan_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+        proxy_connect_timeout 60s;
+    }
+}
+```
+
+**启用配置**：
+```bash
+sudo ln -s /etc/nginx/sites-available/baidu-pan-parser /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl restart nginx
+```
+
+### 环境变量配置
+
+部署时可通过环境变量自定义行为：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `PORT` | `3000` | 服务监听端口 |
+| `HOST` | `0.0.0.0` | 监听 IP 地址 |
+| `BP_ADMIN_USER` | `admin` | 初始管理员用户名（仅首次创建） |
+| `BP_ADMIN_PASSWORD` | `admin123` | 初始管理员密码（仅首次创建） |
+| `BP_SECRET_KEY` | 自动生成 | Cookie 加密密钥（≥32 字符；未设则用 `data/.secret-key`） |
+
+**示例**：
+```bash
+export BP_ADMIN_USER=myadmin
+export BP_ADMIN_PASSWORD=StrongPassword123!
+export BP_SECRET_KEY=YourVeryLongSecretKeyWith32CharsMinimum
+npm start
+```
+
+### 开机自启配置
+
+#### Windows 开机自启
+
+**方式一：使用 start.bat（最简单）**
+
+1. 在项目根目录右键 → 创建快捷方式
+2. 右键快捷方式 → 属性 → 高级 → 勾选「以管理员身份运行」→ 确定
+3. `Win + R` 输入 `shell:startup` 回车，打开启动文件夹
+4. 将快捷方式移入该文件夹
+
+之后每次开机，服务会自动启动。
+
+**方式二：使用 Task Scheduler（推荐 - 更稳定）**
+
+1. 打开「任务计划程序」（`Win + R` → `taskschd.msc` → 回车）
+2. 右侧「创建基本任务」→ 输入名称 `Baidu Pan Parser`
+3. 触发器 → 新建 → 选择「启动时」→ 确定
+4. 操作 → 新建 → 程序/脚本填入：`C:\path\to\start.bat`
+5. 条件 → 勾选「只有在计算机使用交流电源时才启动此任务」（可选）
+6. 完成
+
+验证：重启电脑后自动启动。
+
+#### Linux / macOS 开机自启
+
+**使用 systemd 服务（推荐）**
+
+创建 `/etc/systemd/system/baidu-pan-parser-auto.service`：
+
+```ini
+[Unit]
+Description=Baidu Pan Parser Auto-Start
+After=network.target
+
+[Service]
+Type=simple
+User=your_username
+WorkingDirectory=/home/your_username/baidu-pan-parser
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+启用自启：
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable baidu-pan-parser-auto
+sudo systemctl start baidu-pan-parser-auto
+```
+
+验证：
+```bash
+sudo systemctl status baidu-pan-parser-auto
+```
+
+**macOS 使用 LaunchAgent（本地用户开机自启）**
+
+创建 `~/Library/LaunchAgents/com.baidu-pan-parser.plist`：
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.baidu-pan-parser</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/npm</string>
+        <string>start</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/your_username/baidu-pan-parser</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/tmp/baidu-pan-parser.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/baidu-pan-parser-error.log</string>
+</dict>
+</plist>
+```
+
+启用自启：
+```bash
+launchctl load ~/Library/LaunchAgents/com.baidu-pan-parser.plist
+```
+
+查看日志：
+```bash
+tail -f /tmp/baidu-pan-parser.log
+```
+
+### 初始化与首次配置
+
 推荐使用流程：
 
 1. 登录 `/admin` →「修改密码」改掉默认密码

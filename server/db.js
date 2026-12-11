@@ -91,10 +91,33 @@ if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 
 if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'role')) {
   db.exec(`ALTER TABLE accounts ADD COLUMN role TEXT DEFAULT 'all'`);
 }
-// User-Agent 类型：browser / android / ios
+// User-Agent 类型：browser / android / ios / desktop
 if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'ua_type')) {
   db.exec(`ALTER TABLE accounts ADD COLUMN ua_type TEXT DEFAULT 'browser'`);
 }
+// VIP 转存：今日转存次数计数
+if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'transfer_count')) {
+  db.exec(`ALTER TABLE accounts ADD COLUMN transfer_count INTEGER DEFAULT 0`);
+}
+// VIP 转存：最后一次转存时间（用于按天重置计数）
+if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'last_transfer_at')) {
+  db.exec(`ALTER TABLE accounts ADD COLUMN last_transfer_at TEXT DEFAULT ''`);
+}
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS transfer_logs (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id      INTEGER NOT NULL,
+    share_surl      TEXT NOT NULL,
+    share_fs_id     TEXT NOT NULL,
+    target_fs_id    TEXT DEFAULT '',
+    dlink           TEXT DEFAULT '',
+    status          TEXT DEFAULT 'pending',
+    error_msg       TEXT DEFAULT '',
+    created_at      TEXT DEFAULT (datetime('now','localtime')),
+    cleaned_at      TEXT DEFAULT ''
+  );
+`);
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS parse_logs (
@@ -714,4 +737,51 @@ export function deleteAdminSession(token) {
 
 export function cleanupAdminSessions() {
   db.prepare(`DELETE FROM admin_sessions WHERE expires_at < datetime('now','localtime')`).run();
+}
+
+/* =====================  VIP 转存  ===================== */
+
+/** 记录转存日志 */
+export function addTransferLog({ account_id, share_surl, share_fs_id, target_fs_id, dlink = '', status = 'pending', error_msg = '' }) {
+  db.prepare(`
+    INSERT INTO transfer_logs (account_id, share_surl, share_fs_id, target_fs_id, dlink, status, error_msg)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(account_id, share_surl, share_fs_id, target_fs_id, dlink, status, error_msg);
+}
+
+/** 增加账号今日转存次数（同时更新 last_transfer_at） */
+export function updateAccountTransferCount(accountId) {
+  const today = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD
+  const row = db.prepare(`SELECT last_transfer_at, transfer_count FROM accounts WHERE id = ?`).get(accountId);
+
+  if (!row) return;
+
+  // 检查是否跨天，如果跨天则重置计数
+  let count = row.transfer_count || 0;
+  const lastDate = row.last_transfer_at ? row.last_transfer_at.split(' ')[0] : '';
+
+  if (lastDate !== today) {
+    count = 0; // 重置计数
+  }
+
+  db.prepare(`
+    UPDATE accounts
+    SET transfer_count = ?, last_transfer_at = datetime('now','localtime')
+    WHERE id = ?
+  `).run(count + 1, accountId);
+}
+
+/** 获取转存日志（后台查看） */
+export function getTransferLogs(limit = 50, offset = 0) {
+  return db.prepare(`
+    SELECT tl.*, a.name as account_name
+    FROM transfer_logs tl
+    LEFT JOIN accounts a ON tl.account_id = a.id
+    ORDER BY tl.created_at DESC
+    LIMIT ? OFFSET ?
+  `).all(limit, offset);
+}
+
+export function countTransferLogs() {
+  return db.prepare(`SELECT COUNT(*) as n FROM transfer_logs`).get().n;
 }
