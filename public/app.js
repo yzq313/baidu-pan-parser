@@ -308,37 +308,48 @@ async function doParse(opts = {}) {
 
 /**
  * VIP 解析：转存分享 + 不限速直链
+ * 保持与普通解析相同的链接/提取码识别逻辑
  */
 async function doVipParse() {
-  const url = $('vipShareUrl').value.trim();  // 改为读取 VIP 专用输入框
-  const password = $('vipSharePwd').value.trim();  // 改为读取 VIP 专用输入框
+  const url = $('vipShareUrl').value.trim();
+  const password = $('vipSharePwd').value.trim();
   if (!url) return toast('请输入分享链接', 'error');
   if (!cardReady()) return;
 
   const btn = $('vipParseBtn');
   setBtnLoading(btn, true, 'VIP 解析中…');
-
+  setStep(1);
+  
   try {
     const res = await api('/api/parse/vip', { method: 'POST', body: { url, password } });
     
-    // 显示 VIP 解析结果
-    const fileCard = $('fileCard');
-    const linkCard = $('linkCard');
-    
     if (res.data && res.data.length) {
-      // 显示文件列表（转存后的）
-      state.files = res.data.map((f) => ({ fs_id: f.fsId, server_filename: f.name, size: f.size }));
+      // 显示文件列表（与普通解析保持一致）
+      state.files = res.data.map((f) => ({ 
+        fs_id: f.fsId, 
+        server_filename: f.name, 
+        size: f.size 
+      }));
       state.links = {};
-      res.data.forEach(f => { if (f.dlink) state.links[f.fsId] = f.dlink; });
+      state.vipMode = true;  // 标记当前是 VIP 模式
       
-      renderFiles({ files: res.data, vip: true });
+      // 存储所有已生成的直链
+      res.data.forEach(f => { 
+        if (f.dlink) state.links[f.fsId] = f.dlink; 
+      });
+      
+      renderFiles({ files: state.files, vip: true });
       setStep(2);
-      toast(`VIP 解析成功，${res.data.length} 个文件，生成 ${res.data.length} 个不限速直链`, 'success');
+      
+      const successCount = res.data.filter(f => f.ok).length;
+      toast(`VIP 解析成功，${successCount} 个不限速直链已生成`, 'success');
     } else {
       toast('VIP 解析成功，但未返回有效直链', 'warning');
+      setStep(1);
     }
   } catch (err) {
     toast(err.message, 'error');
+    setStep(1);
   } finally { setBtnLoading(btn, false); }
 }
 
@@ -409,9 +420,21 @@ function renderFiles(data) {
 }
 
 async function createLink(fsId, btn) {
-  const url = $('shareUrl').value.trim();
-  const password = $('sharePwd').value.trim();
+  // VIP 模式下使用 VIP 输入框的链接和提取码
+  const isVip = state.vipMode === true;
+  const url = isVip ? $('vipShareUrl').value.trim() : $('shareUrl').value.trim();
+  const password = isVip ? $('vipSharePwd').value.trim() : $('sharePwd').value.trim();
   if (!cardReady()) return;
+
+  // VIP 解析已经生成了直链，直接返回
+  if (isVip && state.links[fsId]) {
+    const file = state.files.find(f => f.fs_id === fsId);
+    if (file) {
+      showLink(file.server_filename, state.links[fsId], file.size);
+      toast('不限速直链已生成（VIP）', 'success');
+    }
+    return;
+  }
 
   setBtnLoading(btn, true, '生成中');
   setStep(3);
