@@ -1,8 +1,8 @@
 /**
- * 一键部署：上传 tar -> 解压 -> npm install -> pm2 启动 -> 健康检查
+ * 一键部署：上传 tar -> 解压 -> npm install -> pm2 启动 -> 健康检查 -> 推送 GitHub
  * 凭据走环境变量：BP_SSH_HOST / BP_SSH_PORT / BP_SSH_USER / BP_SSH_PASS
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import { Client } from 'ssh2';
 
@@ -85,6 +85,21 @@ conn.on('ready', async () => {
     }
 
     console.log(`\n部署完成: http://${cfg.host}:${APP_PORT}`);
+
+    // 部署成功后自动推送到 GitHub
+    console.log('\n正在推送到 GitHub...');
+    try {
+      execSync('git push origin main --quiet', { stdio: ['ignore', 'pipe', 'pipe'] });
+      console.log('✓ 已推送到 GitHub (main)');
+    } catch (err) {
+      try {
+        execSync('git push origin master --quiet', { stdio: ['ignore', 'pipe', 'pipe'] });
+        console.log('✓ 已推送到 GitHub (master)');
+      } catch (e) {
+        console.warn('⚠ GitHub 推送失败（不影响部署）:', e.message);
+      }
+    }
+
     conn.end();
   } catch (err) {
     console.error('部署失败:', err.message);
