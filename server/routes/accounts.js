@@ -1,0 +1,275 @@
+/**
+ * 账号管理路由
+ */
+import express from 'express';
+import {
+  accountParseVolume,
+  addLog,
+  createAccount,
+  deleteAccount,
+  getAccount,
+  getAccountCookie,
+  listAccounts,
+  publicAccount,
+  recentLogs,
+  setAccountEnabled,
+  setAccountStatus,
+  setDefaultAccount,
+  updateAccount,
+} from '../db.js';
+import { checkAccount } from '../baidu/account.js';
+
+const router = express.Router();
+
+function normalizeCookie(raw) {
+  return String(raw || '')
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join('; ');
+}
+
+/** GET /api/admin/accounts */
+router.get('/', (req, res) => {
+  const volume = accountParseVolume();
+  const data = listAccounts().map((a) => ({
+    ...a,
+    parseTotalBytes: volume.get(a.id)?.totalBytes || 0,
+    parseTodayBytes: volume.get(a.id)?.todayBytes || 0,
+  }));
+  res.json({ ok: true, data });
+});
+
+/** POST /api/admin/accounts/check-all  批量检测全部账号（串行，避免并发触发百度风控） */
+router.post('/check-all', async (req, res) => {
+  try {
+    const accounts = listAccounts();
+    const results = [];
+    for (const acc of accounts) {
+      const cookie = getAccountCookie(acc.id);
+      const check = cookie ? await checkAccount(cookie) : { ok: false, message: 'Cookie 无法解密，请重新添加', data: null };
+      setAccountStatus(acc.id, check.ok ? 'ok' : 'error', check.message);
+      if (check.data) {
+        updateAccount(acc.id, {
+          username: check.data.username || acc.username || '',
+          bdstoken: check.data.bdstoken || acc.bdstoken,
+          uid: check.data.uid || acc.uid,
+          avatar: check.data.avatar || acc.avatar,
+          quota_total: check.data.quotaTotal || acc.quotaTotal || 0,
+          quota_used: check.data.quotaUsed || acc.quotaUsed || 0,
+          vip_type: check.data.vipType ?? -1,
+        });
+      }
+      results.push({ id: acc.id, name: acc.username || acc.name, ok: check.ok, message: check.message });
+    }
+    const okCount = results.filter((r) => r.ok).length;
+    res.json({
+      ok: true,
+      message: `批量检测完成：${okCount} 个有效，${results.length - okCount} 个异常`,
+      data: { total: results.length, valid: okCount, results },
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+/** POST /api/admin/accounts/enable-all  全部启用 */
+router.post('/enable-all', (req, res) => {
+  try {
+    const accounts = listAccounts();
+    let changed = 0;
+    for (const acc of accounts) {
+      if (!acc.enabled) {
+        setAccountEnabled(acc.id, true);
+        changed++;
+      }
+    }
+    res.json({
+      ok: true,
+      message: changed ? `已启用 ${changed} 个账号` : '所有账号均处于启用状态',
+      data: { total: accounts.length, changed },
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+/** POST /api/admin/accounts/:id/enabled  启用 / 停用单个账号 */
+router.post('/:id/enabled', (req, res) => {
+  const id = Number(req.params.id);
+  if (!getAccount(id)) return res.status(404).json({ ok: false, message: '账号不存在' });
+  const enabled = !!req.body?.enabled;
+  const account = setAccountEnabled(id, enabled);
+  res.json({ ok: true, message: enabled ? '账号已启用' : '账号已停用', data: account });
+});
+
+/** POST /api/admin/accounts/preview  识别 Cookie 对应的百度账号（不落库） */
+router.post('/preview', async (req, res) => {
+  try {
+    const normalized = normalizeCookie(req.body?.cookie);
+    if (!normalized) {
+      return res.status(400).json({ ok: false, message: '请填写百度网盘 Cookie' });
+    }
+    if (!/BDUSS=/.test(normalized)) {
+      return res.status(400).json({ ok: false, message: 'Cookie 中未找到 BDUSS 字段，请确认复制了完整 Cookie' });
+    }
+
+    const check = await checkAccount(normalized);
+    const info = check.data || {};
+    // 校验失败也返回识别结果，方便前端提示用户重新复制 Cookie
+    res.json({
+      ok: true,
+      data: {
+        username: info.username || '',
+        uid: info.uid || '',
+        avatar: info.avatar || '',
+        vipType: info.vipType || 0,
+        quotaTotal: info.quotaTotal || 0,
+        quotaUsed: info.quotaUsed || 0,
+        valid: !!check.ok,
+        message: check.message || '',
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+/** POST /api/admin/accounts  添加账号 */
+router.post('/', async (req, res) => {
+  try {
+    const { name, cookie, username, is_default } = req.body || {};
+    const normalized = normalizeCookie(cookie);
+    if (!normalized) {
+      return res.status(400).json({ ok: false, message: '请填写百度账号 Cookie' });
+    }
+    if (!/BDUSS=/.test(normalized)) {
+      return res.status(400).json({ ok: false, message: 'Cookie 中未找到 BDUSS 字段，请确认复制了完整 Cookie' });
+    }
+
+    // 校验有效性并通过百度接口自动获取用户名
+    const check = await checkAccount(normalized);
+    const info = check.data || {};
+    const autoUsername = String(username || '').trim() || info.username || '';
+    const finalName = String(name || '').trim() || autoUsername || info.uid || '百度账号';
+    const account = createAccount({
+      name: finalName,
+      cookie: normalized,
+      username: autoUsername,
+      bdstoken: info.bdstoken || '',
+      uid: info.uid || '',
+      avatar: info.avatar || '',
+      quota_total: info.quotaTotal || 0,
+      quota_used: info.quotaUsed || 0,
+      status: check.ok ? 'ok' : 'error',
+      status_msg: check.message,
+      is_default: is_default ? 1 : 0,
+      vip_type: check.ok ? (info.vipType ?? -1) : -1,
+    });
+
+    if (!check.ok) {
+      return res.status(400).json({
+        ok: false,
+        message: `账号已保存，但 Cookie 校验未通过：${check.message}`,
+        data: account,
+      });
+    }
+    res.json({ ok: true, message: `账号添加成功（${check.message}）`, data: account });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+/** PUT /api/admin/accounts/:id */
+router.put('/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const existing = getAccount(id);
+    if (!existing) return res.status(404).json({ ok: false, message: '账号不存在' });
+
+    const patch = {};
+    if (req.body?.name !== undefined && String(req.body.name).trim()) patch.name = String(req.body.name).trim();
+    if (req.body?.username !== undefined && String(req.body.username).trim()) patch.username = String(req.body.username).trim();
+    if (req.body?.cookie !== undefined && String(req.body.cookie).trim()) {
+      const normalized = normalizeCookie(req.body.cookie);
+      const check = await checkAccount(normalized);
+      patch.cookie = normalized;
+      patch.status = check.ok ? 'ok' : 'error';
+      patch.status_msg = check.ok ? `Cookie 已更新并验证通过（${check.message}）` : check.message;
+      if (check.data) {
+        patch.username = check.data.username || patch.username || existing.username || '';
+        patch.bdstoken = check.data.bdstoken || existing.bdstoken;
+        patch.uid = check.data.uid || existing.uid;
+        patch.avatar = check.data.avatar || existing.avatar;
+        patch.quota_total = check.data.quotaTotal || existing.quota_total;
+        patch.quota_used = check.data.quotaUsed || existing.quota_used;
+        patch.vip_type = check.data.vipType ?? -1;
+      }
+    }
+    let account = updateAccount(id, patch);
+    if (req.body?.is_default) {
+      account = setDefaultAccount(id);
+    }
+    res.json({ ok: true, message: '账号已更新', data: account });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+/** POST /api/admin/accounts/:id/check  重新检测 */
+router.post('/:id/check', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const row = getAccount(id);
+    if (!row) return res.status(404).json({ ok: false, message: '账号不存在' });
+
+    const cookie = getAccountCookie(id);
+    const check = await checkAccount(cookie);
+    setAccountStatus(id, check.ok ? 'ok' : 'error', check.message);
+    const account = updateAccount(id, {
+      status: check.ok ? 'ok' : 'error',
+      status_msg: check.message,
+      ...(check.data
+        ? {
+            username: check.data.username || row.username || '',
+            bdstoken: check.data.bdstoken,
+            uid: check.data.uid,
+            avatar: check.data.avatar,
+            quota_total: check.data.quotaTotal,
+            quota_used: check.data.quotaUsed,
+            vip_type: check.data.vipType ?? -1,
+          }
+        : {}),
+    });
+    res.json({
+      ok: check.ok,
+      message: check.message,
+      data: account,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+/** POST /api/admin/accounts/:id/default */
+router.post('/:id/default', (req, res) => {
+  const id = Number(req.params.id);
+  if (!getAccount(id)) return res.status(404).json({ ok: false, message: '账号不存在' });
+  const account = setDefaultAccount(id);
+  res.json({ ok: true, message: '已设为默认账号', data: account });
+});
+
+/** DELETE /api/admin/accounts/:id */
+router.delete('/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const ok = deleteAccount(id);
+  if (!ok) return res.status(404).json({ ok: false, message: '账号不存在' });
+  res.json({ ok: true, message: '账号已删除' });
+});
+
+/** GET /api/admin/accounts/logs/recent */
+router.get('/logs/recent', (req, res) => {
+  res.json({ ok: true, data: recentLogs(Number(req.query.limit) || 30) });
+});
+
+export default router;

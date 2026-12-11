@@ -1,0 +1,28 @@
+{
+  "name": "baidu-pan-parser",
+  "version": "2.0.0",
+  "private": true,
+  "description": "百度网盘分享链接解析站 - 后端账号直链解析 + macOS 风格前端",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node test/parse-input.test.js && node test/wxlist-response.test.js && node test/sign-response.test.js && node test/share-cache.test.js && node test/failover.test.js && node test/api-contract.test.js && node test/card-flow.test.js && node test/frontend-sim.test.js",
+    "test:unit": "node test/parse-input.test.js && node test/wxlist-response.test.js && node test/sign-response.test.js",
+    "test:api": "node test/api-contract.test.js",
+    "test:card": "node test/card-flow.test.js",
+    "test:frontend": "node test/frontend-sim.test.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "better-sqlite3": "^11.5.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.21.1",
+    "https-proxy-agent": "^9.1.0",
+    "qs": "^6.13.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}

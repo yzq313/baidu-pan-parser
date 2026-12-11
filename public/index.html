@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>网盘解析站</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/user.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23007aff'/><text y='72' x='50' text-anchor='middle' font-size='56' font-family='sans-serif' font-weight='bold' fill='white'>云</text></svg>">
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-logo">云</div>
+      <div>
+        <div class="brand-text" id="siteNameSide">网盘解析站</div>
+        <div class="brand-sub">Baidu Pan Parser</div>
+      </div>
+    </div>
+
+    <div class="nav-group-label">功能</div>
+    <div class="nav-item active" data-view="parser">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9z"/></svg>
+      <span>链接解析</span>
+    </div>
+    <div class="nav-item" data-view="guide">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.4"/><path d="M12 17h.01"/></svg>
+      <span>使用指南</span>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="footer-status" id="cardStatusBox" style="cursor:pointer" title="点击查看卡密状态">
+        <span class="status-dot idle" id="cardDot"></span>
+        <span id="cardStatus">未验证卡密</span>
+      </div>
+      <div class="footer-status">
+        <span class="status-dot idle" id="serverDot"></span>
+        <span id="serverStatus">正在连接服务…</span>
+      </div>
+      <div class="footer-status" style="margin-top:2px;color:var(--text-tertiary)">
+        <a href="/admin" class="link" style="color:var(--text-tertiary)">管理后台 →</a>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="toolbar">
+      <div class="toolbar-title" id="toolbarTitle">链接解析</div>
+      <div class="toolbar-spacer"></div>
+      <button class="btn btn-sm" id="refreshBtn" title="刷新">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+        刷新
+      </button>
+    </header>
+
+    <div class="content">
+      <div class="content-inner">
+
+        <!-- 公告（由后台设置驱动） -->
+        <div class="announcement" id="announcement" style="display:none">
+          <svg class="alert-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>
+          <div id="announcementText"></div>
+        </div>
+
+        <!-- ============ 解析页 ============ -->
+        <section class="view active" id="view-parser">
+          <!-- 卡密状态横幅 -->
+          <div class="card card-gate" id="gateCard">
+            <div class="gate-left">
+              <div class="gate-icon" id="gateIcon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/></svg>
+              </div>
+              <div style="min-width:0">
+                <div class="gate-title" id="gateTitle">尚未验证卡密</div>
+                <div class="gate-desc" id="gateDesc">解析功能需要有效的卡密，请先输入卡密完成验证。</div>
+              </div>
+            </div>
+            <div class="gate-right">
+              <div class="gate-meta" id="gateMeta"></div>
+              <button class="btn btn-primary" id="gateBtn">输入卡密</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title" id="siteTitleMain">网盘解析站</h2>
+            <p class="card-desc" id="siteDescMain">粘贴分享链接（可带 <code class="mono">?pwd=</code> 提取码），使用后端已登录的百度账号生成临时下载直链。</p>
+
+            <div class="steps">
+              <div class="step current" id="step1"><span class="step-num">1</span>输入链接</div>
+              <div class="step-line"></div>
+              <div class="step" id="step2"><span class="step-num">2</span>获取文件</div>
+              <div class="step-line"></div>
+              <div class="step" id="step3"><span class="step-num">3</span>生成直链</div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="shareUrl">分享链接 / 分享码</label>
+              <input type="text" class="input" id="shareUrl" placeholder="https://pan.baidu.com/s/1xxxxxxxxxxxx?pwd=abcd" autocomplete="off" spellcheck="false">
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="sharePwd">提取码（选填）</label>
+              <input type="text" class="input" id="sharePwd" placeholder="4 位提取码" maxlength="8" autocomplete="off">
+            </div>
+
+            <div class="row">
+              <button class="btn btn-primary btn-lg grow" id="parseBtn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9z"/></svg>
+                开始解析
+              </button>
+              <button class="btn btn-lg" id="batchBtn" disabled>批量生成直链</button>
+            </div>
+          </div>
+
+          <!-- 文件列表 -->
+          <div class="card" id="fileCard" style="display:none">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+              <h2 class="card-title mb-0" style="flex:1">分享文件（<span id="fileCount">0</span>）</h2>
+              <button class="btn btn-sm btn-ghost" id="copyAllBtn">复制全部直链</button>
+            </div>
+            <div class="dir-breadcrumb" id="dirBreadcrumb" style="display:none"></div>
+            <div class="file-list" id="fileList"></div>
+          </div>
+
+          <!-- 直链结果 -->
+          <div class="card" id="linkCard" style="display:none">
+            <h2 class="card-title">下载直链</h2>
+            <p class="card-desc">直链由百度账号生成，有效期约 8 小时。点击「下载」走本站代理（已自动补齐 Referer），或复制直链到第三方下载工具。</p>
+            <div class="field">
+              <label class="field-label" for="linkName">文件名</label>
+              <input type="text" class="input" id="linkName" readonly>
+            </div>
+            <div class="field">
+              <label class="field-label" for="linkUrl">直链地址</label>
+              <div class="copy-field">
+                <input type="text" class="input" id="linkUrl" readonly>
+                <button class="btn" id="copyLinkBtn">复制</button>
+                <button class="btn btn-primary" id="downloadBtn">下载</button>
+              </div>
+            </div>
+            <div class="field mb-0">
+              <label class="field-label">下载命令</label>
+              <div class="result-box" id="cmdBox"></div>
+            </div>
+          </div>
+
+          <div class="site-footer" id="siteFooter"></div>
+        </section>
+
+        <!-- ============ 指南页 ============ -->
+        <section class="view" id="view-guide">
+          <div class="card">
+            <h2 class="card-title">使用指南</h2>
+            <p class="card-desc">三步完成解析，全程在服务端完成，浏览器不会接触任何账号 Cookie。</p>
+            <h3 style="font-size:13px;font-weight:600;margin:18px 0 8px">一、解析分享链接</h3>
+            <ol class="hint-list">
+              <li>粘贴分享链接，提取码可写进链接的 <span class="mono">?pwd=</span> 或单独填写</li>
+              <li>点击「开始解析」→ 服务端返回文件列表</li>
+              <li>点击单个文件的「生成直链」→ 得到 dlink 地址</li>
+              <li>「下载」按钮走本站代理（自动携带 Referer，避免 403）；复制直链可用于 aria2 / wget 等工具</li>
+            </ol>
+            <div class="divider"></div>
+            <h3 style="font-size:13px;font-weight:600;margin:0 0 8px">卡密系统</h3>
+            <ul class="hint-list">
+              <li>解析功能需先用卡密解锁。验证通过后本次会话有效</li>
+              <li>卡密分三种：<span class="mono">时长卡</span>（按天到期）、<span class="mono">次数卡</span>（按次扣减）、<span class="mono">永久卡</span></li>
+              <li>每生成一条下载直链消耗一次额度；额度耗尽后需换卡</li>
+              <li>如需要卡密，请联系站点管理员获取</li>
+            </ul>
+            <div class="divider"></div>
+            <h3 style="font-size:13px;font-weight:600;margin:0 0 8px">常见错误码</h3>
+            <div class="file-list">
+              <div class="file-item"><div class="file-main"><div class="file-name">errno = 2</div><div class="file-meta">分享码格式错误，通常是链接被截断或缺少「1」前缀</div></div></div>
+              <div class="file-item"><div class="file-main"><div class="file-name">errno = -9</div><div class="file-meta">提取码错误或分享需要验证，请核对提取码</div></div></div>
+              <div class="file-item"><div class="file-main"><div class="file-name">errno = 9019</div><div class="file-meta">账号触发安全验证，请联系管理员更新 Cookie</div></div></div>
+              <div class="file-item"><div class="file-main"><div class="file-name">errno = -20 / 40</div><div class="file-meta">触发验证码或频率风控，请稍后再试</div></div></div>
+            </div>
+            <div class="divider"></div>
+            <p class="tiny muted" style="margin:0">提示：本工具仅供学习交流。请遵守《百度网盘用户服务协议》，勿用于批量下载、爬取或商业用途。</p>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 卡密输入模态框 -->
+<div class="modal-overlay" id="cardModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 class="modal-title">输入卡密</h3>
+      <p class="modal-sub">卡密用于解锁解析功能。验证通过后本次会话有效。</p>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label class="field-label" for="cardInput">卡密</label>
+        <input type="text" class="input mono" id="cardInput" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" style="letter-spacing:1.5px;text-transform:uppercase">
+      </div>
+      <div class="alert alert-info" id="cardModalTip" style="margin-bottom:0">
+        <svg class="alert-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 8h.01"/></svg>
+        <span>不区分大小写，可直接粘贴带连字符的完整卡密。</span>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="cardCancel">取消</button>
+      <button class="btn btn-primary" id="cardSubmit">验证并解锁</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script src="/shared.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
