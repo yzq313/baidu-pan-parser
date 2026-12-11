@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node test/parse-input.test.js && node test/wxlist-response.test.js && node test/sign-response.test.js && node test/share-cache.test.js && node test/failover.test.js && node test/api-contract.test.js && node test/card-flow.test.js && node test/frontend-sim.test.js",
+    "test": "node test/parse-input.test.js && node test/wxlist-response.test.js && node test/sign-response.test.js && node test/share-cache.test.js && node test/failover.test.js && node test/role.test.js && node test/api-contract.test.js && node test/card-flow.test.js && node test/frontend-sim.test.js",
     "test:unit": "node test/parse-input.test.js && node test/wxlist-response.test.js && node test/sign-response.test.js",
     "test:api": "node test/api-contract.test.js",
     "test:card": "node test/card-flow.test.js",

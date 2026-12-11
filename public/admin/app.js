@@ -210,10 +210,15 @@ function renderAccounts() {
     const subtitle = [remark, a.uid || 'uid 未识别'].filter(Boolean).join(' · ');
     const st = { ok: ['ok', '正常'], error: ['err', '异常'], unknown: ['idle', '未检测'] }[a.status] || ['idle', '未检测'];
     const vip = VIP_BADGE[a.vipType];
+    const ROLE_LABEL = { all: ['通用', '通用：浏览文件 + 生成直链'], browse: ['仅浏览', '仅浏览：只获取文件列表，不生成直链'], download: ['仅下载', '仅下载：只生成直链（会员号推荐）'] };
+    const roleInfo = ROLE_LABEL[a.role || 'all'];
     // 停用态：徽标"默认"改为"停用"，指示灯强制黄色
     const stateBadge = a.enabled
       ? (a.isDefault ? '<span class="default-badge">默认</span>' : '')
       : '<span class="disabled-badge">停用</span>';
+    const roleBadge = (a.role && a.role !== 'all')
+      ? `<span class="role-badge role-${a.role}" title="${escapeHtml(roleInfo[1])}">${roleInfo[0]}</span>`
+      : '';
     const dotCls = a.enabled ? st[0] : 'warn';
     const dotTitle = a.enabled ? (a.statusMsg || st[1]) : '账号已停用，不参与解析';
     return `
@@ -221,7 +226,7 @@ function renderAccounts() {
       <div class="account-head">
         <div class="avatar">${avatar}</div>
         <div style="min-width:0;flex:1">
-          <div class="account-name"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(title)}</span>${stateBadge}${vip ? `<span class="vip-badge ${vip[0]}">${vip[1]}</span>` : ''}</div>
+          <div class="account-name"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(title)}</span>${stateBadge}${roleBadge}${vip ? `<span class="vip-badge ${vip[0]}">${vip[1]}</span>` : ''}</div>
           <div class="account-uid">${escapeHtml(subtitle)}</div>
         </div>
         <span class="status-dot ${dotCls}" title="${escapeHtml(dotTitle)}"></span>
@@ -236,6 +241,11 @@ function renderAccounts() {
       <div class="account-cookie">${escapeHtml(a.cookieMask || '')}</div>
       ${a.statusMsg && a.status !== 'ok' ? `<div class="tiny" style="color:var(--red)">${escapeHtml(a.statusMsg)}</div>` : ''}
       <div class="account-actions">
+        <select class="select select-sm" data-act="role" title="账号角色分工" style="max-width:110px">
+          <option value="all" ${(a.role || 'all') === 'all' ? 'selected' : ''}>通用</option>
+          <option value="browse" ${a.role === 'browse' ? 'selected' : ''}>仅浏览</option>
+          <option value="download" ${a.role === 'download' ? 'selected' : ''}>仅下载</option>
+        </select>
         ${a.isDefault ? '' : '<button class="btn btn-sm" data-act="default">设为默认</button>'}
         <button class="btn btn-sm" data-act="enabled">${a.enabled ? '停用' : '启用'}</button>
         <button class="btn btn-sm" data-act="check">检测</button>
@@ -248,12 +258,28 @@ function renderAccounts() {
   list.querySelectorAll('.account-card').forEach((card, idx) => {
     const acc = state.accounts[idx];
     card.querySelectorAll('[data-act]').forEach((btn) => {
-      btn.addEventListener('click', () => handleAccountAction(acc, btn.dataset.act, btn));
+      if (btn.tagName === 'SELECT') {
+        btn.addEventListener('change', () => handleAccountAction(acc, 'role', btn));
+      } else {
+        btn.addEventListener('click', () => handleAccountAction(acc, btn.dataset.act, btn));
+      }
     });
   });
 }
 
 async function handleAccountAction(acc, act, btn) {
+  if (act === 'role') {
+    const role = btn.value;
+    try {
+      const res = await adminApi(`/api/admin/accounts/${acc.id}/role`, { method: 'POST', body: { role } });
+      toast(res.message, 'success');
+      await loadAccounts();
+    } catch (err) {
+      toast(err.message, 'error');
+      btn.value = acc.role || 'all';
+    }
+    return;
+  }
   if (act === 'del') {
     if (!confirm(`确定删除账号「${acc.username || acc.name}」？该操作不可恢复。`)) return;
     setBtnLoading(btn, true, '删除中');

@@ -13,6 +13,7 @@ import {
   publicAccount,
   recentLogs,
   setAccountEnabled,
+  setAccountRole,
   setAccountStatus,
   setDefaultAccount,
   updateAccount,
@@ -101,6 +102,17 @@ router.post('/:id/enabled', (req, res) => {
   const enabled = !!req.body?.enabled;
   const account = setAccountEnabled(id, enabled);
   res.json({ ok: true, message: enabled ? '账号已启用' : '账号已停用', data: account });
+});
+
+/** POST /api/admin/accounts/:id/role  设置账号角色：all 通用 / browse 仅浏览 / download 仅下载 */
+router.post('/:id/role', (req, res) => {
+  const id = Number(req.params.id);
+  if (!getAccount(id)) return res.status(404).json({ ok: false, message: '账号不存在' });
+  const role = String(req.body?.role || '');
+  const account = setAccountRole(id, role);
+  if (!account) return res.status(400).json({ ok: false, message: '无效的角色，可选：all / browse / download' });
+  const labels = { all: '通用（浏览+下载）', browse: '仅浏览', download: '仅下载' };
+  res.json({ ok: true, message: `角色已设为：${labels[role]}`, data: account });
 });
 
 /** POST /api/admin/accounts/preview  识别 Cookie 对应的百度账号（不落库） */

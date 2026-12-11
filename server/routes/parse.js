@@ -6,7 +6,7 @@ import {
   addLog,
   getAccountCookie,
   markAccountUsed,
-  pickAccount,
+  pickAccountFor,
   pickAccountExcluding,
   setAccountEnabled,
   setAccountStatus,
@@ -31,9 +31,10 @@ function isAccountFault(err) {
  *   - 显式指定 account_id 时尊重选择：失败直接抛错，不自动停用/切换
  *   - 全部账号故障后抛最后一个错误（并说明已自动停用）
  * @param {object} req 请求（读取 body.account_id）
+ * @param {'browse'|'download'|null} purpose 用途：browse=文件列表 / download=下载直链（角色过滤）
  * @param {(row, cookie) => Promise<any>} run 实际解析逻辑，成功即返回（内部完成响应）
  */
-async function withAccountFailover(req, run) {
+async function withAccountFailover(req, run, purpose = null) {
   const explicitId = req.body?.account_id ? Number(req.body.account_id) : null;
   const tried = new Set();
   let disabledCount = 0;
@@ -41,8 +42,8 @@ async function withAccountFailover(req, run) {
 
   for (let guard = 0; guard < 20; guard++) {
     const row = explicitId
-      ? (tried.has(explicitId) ? null : pickAccount(explicitId))
-      : pickAccountExcluding([...tried]);
+      ? (tried.has(explicitId) ? null : pickAccountFor(purpose, explicitId))
+      : pickAccountExcluding([...tried], purpose);
     if (!row) break;
 
     const cookie = getAccountCookie(row.id);
@@ -120,7 +121,7 @@ router.post('/list', async (req, res) => {
         file_size: firstFile?.size || 0,
       });
       return { share, row };
-    });
+    }, 'browse');
 
     res.json({
       ok: true,
@@ -176,7 +177,7 @@ router.post('/link', async (req, res) => {
         usage = consumeCard(req.card, { ip: clientIp(req), fingerprint: fingerprintOf(req) });
       }
       return { result, row, usage };
-    });
+    }, 'download');
 
     res.json({
       ok: true,
@@ -256,7 +257,7 @@ router.post('/batch', async (req, res) => {
         }
       }
       return { results: batch.results, row };
-    });
+    }, 'download');
 
     if (!results.length) {
       return res.json({ ok: true, message: '当前目录没有可生成直链的文件', data: [] });

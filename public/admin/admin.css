@@ -56,6 +56,36 @@
 .link { color: var(--blue); text-decoration: none; cursor: pointer; }
 .link:hover { text-decoration: underline; }
 
+/* 账号角色徽标与下拉 */
+.role-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1.5px 6px;
+  border-radius: 8px;
+  vertical-align: middle;
+  margin-left: 4px;
+  line-height: 1.4;
+}
+.role-badge.role-browse {
+  background: rgba(90, 200, 250, 0.16);
+  color: #0a7ea4;
+}
+.role-badge.role-download {
+  background: rgba(52, 199, 89, 0.15);
+  color: #1d7a38;
+}
+.select-sm {
+  padding: 4px 8px;
+  font-size: 12px;
+  width: auto;
+  border-radius: 7px;
+  background: var(--bg-window);
+}
+.account-actions .select-sm {
+  flex: 0 0 auto;
+}
+
 /* ==========================  手机端自适应（≤720px） ========================== */
 
 /* 后台移动端底部标签栏（styles.css 的 mobile-nav 在后台改用底部样式） */

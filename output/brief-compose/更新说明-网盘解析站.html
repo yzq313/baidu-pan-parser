@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>更新说明 · 网盘解析站</title>
+<style>
+  h1 { font-family: SimHei, '黑体', sans-serif; font-size: 20pt; color: #1d1d1f; margin: 0 0 6pt 0; }
+  .meta { font-family: SimSun, '宋体', serif; font-size: 10.5pt; color: #6e6e73; margin: 0 0 18pt 0; }
+  h2 { font-family: SimHei, '黑体', sans-serif; font-size: 14.5pt; color: #1d1d1f; margin: 16pt 0 8pt 0; border-bottom: 1px solid #d2d2d7; padding-bottom: 4pt; }
+  h3 { font-family: SimHei, '黑体', sans-serif; font-size: 12.5pt; color: #1d1d1f; margin: 10pt 0 6pt 0; }
+  p { font-family: SimSun, '宋体', serif; font-size: 12pt; line-height: 1.7; margin: 0 0 8pt 0; color: #1d1d1f; }
+  li { font-family: SimSun, '宋体', serif; font-size: 12pt; line-height: 1.7; margin: 0 0 5pt 0; color: #1d1d1f; }
+  .note { font-family: SimSun, '宋体', serif; font-size: 10.5pt; color: #6e6e73; line-height: 1.6; margin: 0 0 8pt 0; }
+  .highlight { font-family: SimSun, '宋体', serif; font-size: 12pt; color: #b3261e; font-weight: bold; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 12pt 0; }
+  th { font-family: SimHei, '黑体', sans-serif; font-size: 11pt; background: #f5f5f7; color: #1d1d1f; border: 1px solid #d2d2d7; padding: 6pt 8pt; text-align: left; }
+  td { font-family: SimSun, '宋体', serif; font-size: 11.5pt; color: #1d1d1f; border: 1px solid #d2d2d7; padding: 6pt 8pt; }
+  code { font-family: Consolas, monospace; font-size: 10.5pt; background: #f5f5f7; padding: 1pt 3pt; }
+</style>
+</head>
+<body>
+
+<h1>网盘解析站 · 更新说明</h1>
+<p class="meta">版本 2.0 · 2026 年 12 月 11 日 · 站点地址 https://hi.chatbro.top（管理后台 /admin）</p>
+
+<h2>一、手机端全面适配（本次重点）</h2>
+<p>用户端与管理后台已针对手机浏览器全面重构布局，桌面端保持原有样式不受影响（≤720px 宽度自动切换为手机版式）：</p>
+<ul>
+  <li><b>用户端</b>：侧边栏替换为顶部导航条，「解析 / 指南」标签一键切换；输入框加大至手机舒适尺寸，并规避 iOS 聚焦自动放大问题。</li>
+  <li><b>管理后台</b>：侧边栏替换为 App 式底部标签栏（总览 / 账号 / 卡密 / 记录 / 日志 / 设置 / 密码），单手可达。</li>
+  <li><b>通用优化</b>：按钮统一 44px 触控高度；统计卡片两列排布；账号卡片单列；弹窗改为贴底弹层并适配 iPhone 刘海安全区；解析记录表支持横向滑动。</li>
+</ul>
+<p>建议用手机访问 https://hi.chatbro.top 实际体验新版式。</p>
+
+<h2>二、稳定性与风控优化</h2>
+<h3>1. 账号故障自动切换（Failover）</h3>
+<p>解析请求遇到账号级故障（Cookie 失效、百度安全验证 mis_105、触发验证码等）时，系统自动停用故障账号并无缝切换到下一个可用账号继续解析，用户端无感知。故障账号在后台显示黄色指示灯与「停用」徽标；风控解除后可在后台「批量启用」一键恢复。手动指定账号的请求不受此机制影响。</p>
+<h3>2. 降低风控触发频率</h3>
+<ul>
+  <li><b>请求节流</b>：对百度接口的全局最小请求间隔 2 秒（可调），杜绝爆发式高频请求——这是触发风控的直接原因。</li>
+  <li><b>结果缓存</b>：同一分享链接的文件列表缓存 2 分钟，重复浏览子目录不再重复请求百度。</li>
+  <li><b>间歇重试</b>：风控类错误自动间隔 1.5 秒重试一次再判定失败。</li>
+  <li><b>可选代理</b>：支持配置 HTTP 代理，仅解析类小请求走代理换 IP，下载直链保持直连不降速。</li>
+</ul>
+<h3>3. 批量直链提速</h3>
+<p>批量生成直链从「每个文件 3 次百度请求」优化为「整体 2 次 + 每文件 1 次」，N 个文件的请求数大幅下降，速度更快、触发风控概率更低。</p>
+
+<h2>三、部署与运维更新</h2>
+<table>
+  <tr><th style="width:32%">项目</th><th>说明</th></tr>
+  <tr><td>服务器部署</td><td>已部署至 154.12.40.155（CentOS 9），pm2 托管、开机自启；目录 /opt/baidu-pan-parser</td></tr>
+  <tr><td>域名与 HTTPS</td><td>hi.chatbro.top 已绑定，Let's Encrypt 证书自动续期（有效期至 2027-03-11），HTTP 强制跳转 HTTPS</td></tr>
+  <tr><td>代码仓库</td><td>GitHub 私有仓库 yzq313/baidu-pan-parser；数据库、Cookie、密钥等敏感数据已严格排除在仓库外</td></tr>
+  <tr><td>测试保障</td><td>自动化测试扩充至 207 项，本次全部通过</td></tr>
+</table>
+
+<h2>四、需要团队注意的事项</h2>
+<ul>
+  <li><span class="highlight">管理后台默认密码仍为 admin / admin123，请立即登录修改。</span>站点已暴露公网，此为最高优先级。</li>
+  <li>服务器上的数据库目前是全新的（无账号、无卡密）。需要在服务器后台重新添加百度账号 Cookie；服务器在海外，离百度风控更远，实测更稳定。</li>
+  <li>账号仍可能触发百度安全验证（mis_105）。出现时用对应账号在浏览器登录 pan.baidu.com 完成一次验证即可恢复，之后在后台「批量启用」重新启用。</li>
+  <li>服务器 MySQL 对接尚在计划中（当前为 SQLite 单机库，满足现有并发）；如有 MySQL 需求请反馈，需先在宝塔确认 MySQL root 密码。</li>
+</ul>
+
+<h2>五、后续计划</h2>
+<ul>
+  <li>数据库迁移到 MySQL（多实例共享数据时需要）。</li>
+  <li>解析请求量的监控告警（风控触发 / 账号异常时自动通知）。</li>
+</ul>
+
+<p class="note">技术细节与操作手册见仓库 README；有问题或需求请直接反馈。</p>
+
+</body>
+</html>

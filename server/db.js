@@ -87,6 +87,10 @@ if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 
 if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'enabled')) {
   db.exec(`ALTER TABLE accounts ADD COLUMN enabled INTEGER DEFAULT 1`);
 }
+// 账号角色：all 通用（浏览+下载）/ browse 仅浏览（获取文件列表）/ download 仅下载（生成直链，通常放会员号）
+if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'role')) {
+  db.exec(`ALTER TABLE accounts ADD COLUMN role TEXT DEFAULT 'all'`);
+}
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS parse_logs (
@@ -299,6 +303,7 @@ export function publicAccount(row) {
     statusMsg: row.status_msg,
     vipType: row.vip_type === undefined || row.vip_type === null ? -1 : Number(row.vip_type),
     enabled: row.enabled === undefined || row.enabled === null ? true : !!row.enabled,
+    role: row.role || 'all',
     isDefault: !!row.is_default,
     useCount: row.use_count,
     createdAt: row.created_at,
@@ -398,19 +403,49 @@ export function setAccountEnabled(id, enabled) {
 }
 
 /**
- * 选取账号（排除指定 id）：默认账号优先、有效账号次之，用于解析失败的自动切换
+ * 角色过滤的选号内核：默认账号优先、status=ok 次之，再按启用与角色筛选
+ * @param {'browse'|'download'|null} purpose 用途；null = 不过滤角色（兼容旧逻辑）
  */
-export function pickAccountExcluding(excludeIds = []) {
+function pickByRole(purpose, excludeIds = []) {
   const rows = db
     .prepare(`
       SELECT * FROM accounts
       WHERE enabled = 1
+        ${purpose ? `AND role IN ('all', '${purpose}')` : ''}
       ORDER BY is_default DESC,
         CASE status WHEN 'ok' THEN 0 ELSE 1 END,
         id ASC
     `)
     .all();
   return rows.find((r) => !excludeIds.includes(r.id)) || null;
+}
+
+/**
+ * 按用途选号：browse=获取文件列表，download=生成下载直链。
+ * 兼容旧逻辑：全部账号都是 all 时与原 pickAccount 行为一致。
+ */
+export function pickAccountFor(purpose, preferredId = null) {
+  // 显式指定账号时尊重选择，但要求启用且角色匹配；不符返回 null 让上层报错
+  if (preferredId) {
+    const row = stmt.get.get(preferredId);
+    if (row && row.enabled && (!purpose || ['all', purpose].includes(row.role || 'all'))) return row;
+    return null;
+  }
+  return pickByRole(purpose);
+}
+
+/**
+ * 选取账号（排除指定 id）：默认账号优先、有效账号次之，用于解析失败的自动切换
+ */
+export function pickAccountExcluding(excludeIds = [], purpose = null) {
+  return pickByRole(purpose, excludeIds);
+}
+
+/** 修改账号角色（all/browse/download） */
+export function setAccountRole(id, role) {
+  if (!['all', 'browse', 'download'].includes(role)) return null;
+  db.prepare(`UPDATE accounts SET role = ?, updated_at = datetime('now','localtime') WHERE id = ?`).run(role, id);
+  return publicAccount(stmt.get.get(id));
 }
 
 export function markAccountUsed(id) {
