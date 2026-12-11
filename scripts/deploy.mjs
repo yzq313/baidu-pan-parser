@@ -89,21 +89,14 @@ conn.on('ready', async () => {
     // 部署成功后自动发布 GitHub Release
     try {
       console.log('\n📦 自动发布 GitHub Release...');
-      const { spawn } = require('child_process');
-      const release = spawn('node', ['scripts/release-latest.mjs'], {
-        cwd: __dirname,
+      const { execSync } = await import('child_process');
+      execSync('node scripts/release-latest.mjs', {
+        cwd: __dirname.replace(/scripts$/, ''),
         stdio: 'inherit',
-        shell: true,
       });
-      release.on('close', (code) => {
-        if (code !== 0) {
-          console.warn('发布 GitHub Release 失败（不影响部署）');
-        } else {
-          console.log('✅ GitHub Release 发布成功');
-        }
-      });
+      console.log('✅ GitHub Release 发布成功');
     } catch (e) {
-      console.warn('发布 GitHub Release 失败（不影响部署）:', e.message);
+      console.warn('⚠️ 发布 GitHub Release 失败（不影响部署）:', e.message.split('\n')[0]);
     }
 
     conn.end();
