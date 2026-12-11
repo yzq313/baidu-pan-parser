@@ -146,6 +146,16 @@
             <div class="stat"><div class="stat-label">24 小时内解析</div><div class="stat-value" id="ovVolume24h" style="color:var(--orange)">0</div></div>
           </div>
           <div class="card">
+            <h2 class="card-title">VIP 转存统计</h2>
+            <p class="card-desc">使用会员账号转存分享并生成不限速直链的记录统计。</p>
+            <div class="stat-grid" style="margin-top:10px">
+              <div class="stat"><div class="stat-label">转存总计</div><div class="stat-value" id="ovTransfersTotal" style="color:var(--orange)">0</div></div>
+              <div class="stat"><div class="stat-label">成功转存</div><div class="stat-value" id="ovTransfersCompleted" style="color:var(--green)">0</div></div>
+              <div class="stat"><div class="stat-label">转存失败</div><div class="stat-value" id="ovTransfersFailed" style="color:var(--red)">0</div></div>
+              <div class="stat"><div class="stat-label">今日转存</div><div class="stat-value" id="ovTransfersToday" style="color:var(--blue)">0</div></div>
+            </div>
+          </div>
+          <div class="card">
             <h2 class="card-title">系统状态</h2>
             <p class="card-desc">管理后台账号、卡密与解析服务。账号添加、网站设置等操作均在此完成，用户端不暴露任何管理入口。</p>
             <div class="kv-list" id="ovStatus"></div>

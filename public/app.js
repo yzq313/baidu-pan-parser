@@ -306,6 +306,42 @@ async function doParse(opts = {}) {
   } finally { setBtnLoading(btn, false); }
 }
 
+/**
+ * VIP 解析：转存分享 + 不限速直链
+ */
+async function doVipParse() {
+  const url = $('shareUrl').value.trim();
+  const password = $('sharePwd').value.trim();
+  if (!url) return toast('请输入分享链接', 'error');
+  if (!cardReady()) return;
+
+  const btn = $('vipParseBtn');
+  setBtnLoading(btn, true, 'VIP 解析中…');
+
+  try {
+    const res = await api('/api/parse/vip', { method: 'POST', body: { url, password } });
+    
+    // 显示 VIP 解析结果
+    const fileCard = $('fileCard');
+    const linkCard = $('linkCard');
+    
+    if (res.data && res.data.length) {
+      // 显示文件列表（转存后的）
+      state.files = res.data.map((f) => ({ fs_id: f.fsId, server_filename: f.name, size: f.size }));
+      state.links = {};
+      res.data.forEach(f => { if (f.dlink) state.links[f.fsId] = f.dlink; });
+      
+      renderFiles({ files: res.data, vip: true });
+      setStep(2);
+      toast(`VIP 解析成功，${res.data.length} 个文件，生成 ${res.data.length} 个不限速直链`, 'success');
+    } else {
+      toast('VIP 解析成功，但未返回有效直链', 'warning');
+    }
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally { setBtnLoading(btn, false); }
+}
+
 function setStep(n) {
   [1, 2, 3].forEach((i) => {
     const el = $(`step${i}`);
@@ -477,6 +513,7 @@ function bindEvents() {
   $$('.nav-item').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
   $$('.mobile-tab').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
   $('parseBtn').addEventListener('click', doParse);
+  $('vipParseBtn').addEventListener('click', doVipParse);
   $('batchBtn').addEventListener('click', batchCreateLinks);
   $('shareUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') doParse(); });
   $('shareUrl').addEventListener('input', () => {

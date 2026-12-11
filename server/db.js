@@ -785,3 +785,29 @@ export function getTransferLogs(limit = 50, offset = 0) {
 export function countTransferLogs() {
   return db.prepare(`SELECT COUNT(*) as n FROM transfer_logs`).get().n;
 }
+
+/** VIP 转存统计 */
+export function getTransferStats() {
+  const totals = db.prepare(`
+    SELECT 
+      COUNT(*) as total,
+      SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+      SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed,
+      COUNT(DISTINCT account_id) as account_count
+    FROM transfer_logs
+  `).get();
+
+  const today = db.prepare(`
+    SELECT COUNT(*) as today
+    FROM transfer_logs
+    WHERE DATE(created_at) = DATE('now','localtime')
+  `).get();
+
+  return {
+    total: totals.total,
+    completed: totals.completed,
+    failed: totals.failed,
+    accountCount: totals.account_count,
+    today: today.today,
+  };
+}

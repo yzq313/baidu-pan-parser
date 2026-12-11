@@ -24,6 +24,7 @@ import {
   verifyPassword,
   getTransferLogs,
   countTransferLogs,
+  getTransferStats,
 } from '../db.js';
 import { cardLogs, cardStats, listCards, cleanupExpiredSessions } from '../cards.js';
 import { testProxy } from '../baidu/client.js';
@@ -128,6 +129,7 @@ router.get('/overview', (req, res) => {
       },
       cards: cardStats(),
       volume: globalParseVolume(),
+      transfers: getTransferStats(),
       recentLogs: recentLogs(8),
       server: { time: new Date().toISOString() },
     },

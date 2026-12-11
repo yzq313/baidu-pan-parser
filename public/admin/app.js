@@ -157,11 +157,20 @@ async function loadOverview() {
     $('accountCount').textContent = d.accounts.total;
     $('cardCount').textContent = d.cards.total;
 
+    // 转存统计
+    const t = d.transfers || {};
+    $('ovTransfersTotal').textContent = t.total || 0;
+    $('ovTransfersCompleted').textContent = t.completed || 0;
+    $('ovTransfersFailed').textContent = t.failed || 0;
+    $('ovTransfersToday').textContent = t.today || 0;
+
     const kv = [
       ['默认账号', d.accounts.default || '未设置'],
       ['异常账号', d.accounts.error],
       ['未使用卡密', d.cards.unused],
       ['已禁用 / 过期', d.cards.disabled + d.cards.expired],
+      ['VIP 转存总计', `${t.completed || 0}/${t.total || 0}`],
+      ['今日转存', `${t.today || 0} 次`],
       ['服务器时间', formatDate(d.server.time)],
     ];
     $('ovStatus').innerHTML = kv.map(([k, v]) =>
