@@ -310,8 +310,8 @@ async function doParse(opts = {}) {
  * VIP 解析：转存分享 + 不限速直链
  */
 async function doVipParse() {
-  const url = $('shareUrl').value.trim();
-  const password = $('sharePwd').value.trim();
+  const url = $('vipShareUrl').value.trim();  // 改为读取 VIP 专用输入框
+  const password = $('vipSharePwd').value.trim();  // 改为读取 VIP 专用输入框
   if (!url) return toast('请输入分享链接', 'error');
   if (!cardReady()) return;
 

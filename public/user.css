@@ -23,3 +23,114 @@
   padding: 20px 0 8px;
   white-space: pre-wrap;
 }
+
+/* ================= 解析模式卡片 ================= */
+
+.parse-mode-card {
+  margin-top: 24px;
+  overflow: hidden;
+}
+.parse-mode-card:first-child {
+  margin-top: 0;
+}
+
+.mode-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid rgba(0,0,0,0.05);
+}
+.mode-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.mode-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+}
+.mode-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin: 4px 0 0;
+}
+.mode-badge {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.mode-badge.vip {
+  background: #ffed4e;
+  color: #ff6b00;
+}
+
+/* VIP 模式样式 */
+.vip-mode .mode-header {
+  border-bottom-color: rgba(255, 215, 0, 0.3);
+}
+.vip-mode .mode-badge {
+  background: #ffd700;
+  color: #6d4c00;
+}
+.vip-mode .mode-desc {
+  color: #8a6d00;
+}
+.vip-btn {
+  background: linear-gradient(135deg, #ff9800, #ff5722);
+  color: white;
+  border: none;
+}
+.vip-btn:hover {
+  background: linear-gradient(135deg, #f57c00, #e64a19);
+}
+
+/* 功能特性列表 */
+.mode-features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px dashed rgba(0,0,0,0.1);
+}
+.mode-features .feature-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 6px 10px;
+  background: rgba(0,0,0,0.03);
+  border-radius: 6px;
+}
+.mode-features.vip .feature-item {
+  background: rgba(255, 215, 0, 0.08);
+  color: #8a6d00;
+}
+
+/* VIP 提示 */
+.vip-notice {
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: #fff3e0;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #e65100;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vip-notice svg {
+  color: #e65100;
+  flex-shrink: 0;
+}
