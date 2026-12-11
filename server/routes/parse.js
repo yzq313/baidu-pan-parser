@@ -14,6 +14,7 @@ import {
   getAccount,
   addTransferLog,
 } from '../db.js';
+import { getCard } from '../cards.js';
 import { BaiduError } from '../baidu/client.js';
 import { createDirectLink, createDirectLinksBatch, resolveShare } from '../baidu/parser.js';
 import { transferShare, getUnlimitedDownloadLinksBatch } from '../baidu/transfer.js';
@@ -374,11 +375,20 @@ router.post('/vip', async (req, res) => {
       account_name: vipAccount.name,
     });
 
+    // 获取卡密最新状态用于前端展示
+    const freshCard = req.card ? getCard(req.card.id) : null;
+    const usage = freshCard ? {
+      usedCount: freshCard.used_count,
+      usedPoints: freshCard.used_points,
+      totalUses: freshCard.point_value,
+      maxPoints: freshCard.point_value,
+    } : null;
+
     res.json({
       ok: true,
       message: `VIP 转存生成 ${okCount} 个不限速直链`,
       data: linkResults.filter((l) => l.ok),
-      usage: req.card?.usage || { usedCount: 0, usedPoints: 0, totalUses: 0, maxPoints: 0 },
+      ...(usage ? { usage } : {}),
     });
   } catch (err) {
     handleError(res, err, {
