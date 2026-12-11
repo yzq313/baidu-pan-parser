@@ -344,9 +344,10 @@ function errnoToHttp(errno) {
 export async function resolveShare(cookie, urlOrCode, password, opts = {}) {
   const { surl, password: urlPwd } = parseShareInput(urlOrCode);
   const pwd = (password || urlPwd || '').trim();
-  const client = createClient(cookie);
+  const { uaType = 'browser', ...restOpts } = opts;
+  const client = createClient(cookie, { uaType });
 
-  const share = await fetchShareList(client, surl, pwd, opts);
+  const share = await fetchShareList(client, surl, pwd, restOpts);
   return { ...share, password: pwd, surl };
 }
 
@@ -359,9 +360,10 @@ export async function resolveShare(cookie, urlOrCode, password, opts = {}) {
 export async function createDirectLink(cookie, urlOrCode, password, fsId, hooks = {}, ctx = {}) {
   const { surl, password: urlPwd } = parseShareInput(urlOrCode);
   const pwd = (password || urlPwd || '').trim();
-  const client = createClient(cookie);
+  const { uaType = 'browser', ...restCtx } = ctx;
+  const client = createClient(cookie, { uaType });
 
-  const share = await fetchShareList(client, surl, pwd, ctx);
+  const share = await fetchShareList(client, surl, pwd, restCtx);
   const target = fsId
     ? share.files.find((f) => f.fsId === String(fsId))
     : share.files.find((f) => !f.isDir) || share.files[0];
@@ -408,9 +410,10 @@ export async function createDirectLink(cookie, urlOrCode, password, fsId, hooks 
 export async function createDirectLinksBatch(cookie, urlOrCode, password, fsIds, hooks = {}, ctx = {}) {
   const { surl, password: urlPwd } = parseShareInput(urlOrCode);
   const pwd = (password || urlPwd || '').trim();
-  const client = createClient(cookie);
+  const { uaType = 'browser', ...restCtx } = ctx;
+  const client = createClient(cookie, { uaType });
 
-  const share = await fetchShareList(client, surl, pwd, ctx);
+  const share = await fetchShareList(client, surl, pwd, restCtx);
   const { sign, timestamp } = await fetchSign(client, surl, { shareid: share.shareid, uk: share.uk });
 
   const results = [];

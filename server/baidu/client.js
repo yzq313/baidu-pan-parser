@@ -15,6 +15,12 @@ export const UA_PAN = 'netdisk';
 export const UA_SIGN = 'netdisk;pan.baidu.com';
 export const UA_BROWSER =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
+export const UA_DESKTOP =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 BaiduPan/9.0.0';
+export const UA_ANDROID =
+  'Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36 baidupan/9.0.0';
+export const UA_IOS =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 baidupan/9.0.0';
 
 export const APP_ID = '250528';
 export const PAN_HOST = 'https://pan.baidu.com';
@@ -177,17 +183,36 @@ export async function testProxy(proxyUrl) {
 }
 
 /**
+ * 根据 ua_type 返回对应的 User-Agent
+ */
+export function getUaByType(uaType) {
+  switch (String(uaType || 'browser').toLowerCase()) {
+    case 'desktop':
+      return UA_DESKTOP;
+    case 'android':
+      return UA_ANDROID;
+    case 'ios':
+      return UA_IOS;
+    case 'browser':
+    default:
+      return UA_BROWSER;
+  }
+}
+
+/**
  * 用账号 Cookie 构建一个 axios 实例
  * @param {string} cookie 原始 Cookie 字符串
- * @param {object} opts { throttle=true 全局节流, proxy=true 走代理 }
+ * @param {object} opts { throttle=true 全局节流, proxy=true 走代理, uaType='browser' UA 类型 }
  *   下载直链拉流应传 { throttle: false, proxy: false }（dlink 下载不限流不绕道）
  */
 export function createClient(cookie, opts = {}) {
-  const { throttle = true, proxy = true } = opts;
+  const { throttle = true, proxy = true, uaType = 'browser' } = opts;
+  const ua = getUaByType(uaType);
   const inst = axios.create({
     timeout: 20000,
     headers: {
       Cookie: cookie,
+      'User-Agent': ua,
       Accept: 'application/json, text/plain, */*',
       'Accept-Language': 'zh-CN,zh;q=0.9',
       'X-Requested-With': 'XMLHttpRequest',
