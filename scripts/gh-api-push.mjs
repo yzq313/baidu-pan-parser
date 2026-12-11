@@ -31,7 +31,22 @@ function ghApiRaw(args, input = null) {
 
 // 1) 收集文件清单（尊重 .gitignore 的已跟踪文件）
 const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' })
-  .split('\n').map((s) => s.trim()).filter(Boolean);
+  .split('\n').map((s) => s.trim()).filter(Boolean)
+  // git 默认把非 ASCII 路径转义为带引号的八进制形式，这里还原
+  .map((f) => {
+    const m = f.match(/^"(.*)"$/);
+    if (!m) return f;
+    const bytes = [];
+    for (let i = 0; i < m[1].length; i++) {
+      const c = m[1][i];
+      if (c === '\\') {
+        const oct = m[1].slice(i + 1, i + 4);
+        bytes.push(parseInt(oct, 8));
+        i += 3;
+      } else bytes.push(m[1].charCodeAt(i));
+    }
+    return Buffer.from(bytes).toString('utf8');
+  });
 console.log(`待上传 ${files.length} 个文件`);
 
 // 2) 逐个创建 blob（内容走 stdin，避免命令行超长）
