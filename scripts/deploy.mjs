@@ -1,10 +1,14 @@
 /**
  * 一键部署：上传 tar -> 解压 -> npm install -> pm2 启动 -> 健康检查
  * 凭据走环境变量：BP_SSH_HOST / BP_SSH_PORT / BP_SSH_USER / BP_SSH_PASS
+ * 部署成功后自动发布 GitHub Release
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, exec } from 'node:child_process';
 import fs from 'node:fs';
 import { Client } from 'ssh2';
+import { promisify } from 'node:util';
+
+const execAsync = promisify(exec);
 
 const cfg = {
   host: process.env.BP_SSH_HOST,
@@ -85,6 +89,27 @@ conn.on('ready', async () => {
     }
 
     console.log(`\n部署完成: http://${cfg.host}:${APP_PORT}`);
+
+    // 部署成功后自动发布 GitHub Release
+    try {
+      console.log('\n📦 自动发布 GitHub Release...');
+      const { spawn } = require('child_process');
+      const release = spawn('node', ['scripts/release-latest.mjs'], {
+        cwd: __dirname,
+        stdio: 'inherit',
+        shell: true,
+      });
+      release.on('close', (code) => {
+        if (code !== 0) {
+          console.warn('发布 GitHub Release 失败（不影响部署）');
+        } else {
+          console.log('✅ GitHub Release 发布成功');
+        }
+      });
+    } catch (e) {
+      console.warn('发布 GitHub Release 失败（不影响部署）:', e.message);
+    }
+
     conn.end();
   } catch (err) {
     console.error('部署失败:', err.message);
