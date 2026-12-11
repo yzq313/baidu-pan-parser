@@ -14,7 +14,7 @@ import {
   getAccount,
   addTransferLog,
 } from '../db.js';
-import { getCard } from '../cards.js';
+import { getCardById } from '../cards.js';
 import { BaiduError } from '../baidu/client.js';
 import { createDirectLink, createDirectLinksBatch, resolveShare } from '../baidu/parser.js';
 import { transferShare, getUnlimitedDownloadLinksBatch } from '../baidu/transfer.js';
@@ -376,7 +376,7 @@ router.post('/vip', async (req, res) => {
     });
 
     // 获取卡密最新状态用于前端展示
-    const freshCard = req.card ? getCard(req.card.id) : null;
+    const freshCard = req.card ? getCardById(req.card.id) : null;
     const usage = freshCard ? {
       usedCount: freshCard.used_count,
       usedPoints: freshCard.used_points,
