@@ -14,7 +14,6 @@ import {
   getAccount,
   addTransferLog,
 } from '../db.js';
-import { getCardById } from '../cards.js';
 import { BaiduError } from '../baidu/client.js';
 import { createDirectLink, createDirectLinksBatch, resolveShare } from '../baidu/parser.js';
 import { transferShare, getUnlimitedDownloadLinksBatch } from '../baidu/transfer.js';
@@ -285,22 +284,17 @@ router.post('/vip', async (req, res) => {
   const ip = clientIp(req);
 
   try {
-    // 1. 验证卡密
-    const cardRes = consumeCard(req, 1);
-    if (!cardRes.ok) {
-      logCardReject(fp, 'parse_vip', url);
-      return res.status(400).json(cardRes);
-    }
+    // 1. 卡密会话已由 requireCard 中间件校验（req.card），额度在解析成功后统一扣减
 
     // 2. 选择 VIP 账号（需要会员且今日转存次数 < 100）
     const vipAccount = pickAccountFor('download'); // download 角色的账号通常是会员
     if (!vipAccount) {
-      logCardReject(fp, 'parse_vip', url);
+      logCardReject(req.card?.id ?? null, 'VIP：暂无可用会员账号', req);
       return res.status(400).json({ ok: false, message: '暂无可用会员账号' });
     }
 
     if (!vipAccount.vip_type || vipAccount.vip_type < 1) {
-      logCardReject(fp, 'parse_vip', url);
+      logCardReject(req.card?.id ?? null, 'VIP：所选账号非会员', req);
       return res.status(400).json({ ok: false, message: '该账号不是会员账号' });
     }
 
@@ -311,7 +305,7 @@ router.post('/vip', async (req, res) => {
     const transferCount = lastTransferDate === today ? (vipAccount.transfer_count || 0) : 0;
     
     if (transferCount >= transferLimitPerDay) {
-      logCardReject(fp, 'parse_vip', url);
+      logCardReject(req.card?.id ?? null, 'VIP：会员账号今日转存已达上限', req);
       return res.status(429).json({
         ok: false,
         message: `会员账号今日转存已达上限（${transferLimitPerDay}），请明天再试`,
@@ -320,7 +314,7 @@ router.post('/vip', async (req, res) => {
 
     const cookie = getAccountCookie(vipAccount.id);
     if (!cookie) {
-      logCardReject(fp, 'parse_vip', url);
+      logCardReject(req.card?.id ?? null, 'VIP：账号 Cookie 解密失败', req);
       return res.status(400).json({ ok: false, message: '账号 Cookie 解密失败' });
     }
 
@@ -371,18 +365,15 @@ router.post('/vip', async (req, res) => {
       message: `VIP 转存成功（${okCount}/${linkResults.length}）`,
       ip,
       fingerprint: fp,
-      card_mask: req.card?.mask || '',
+      card_mask: req.card?.cardMask || '',
       account_name: vipAccount.name,
     });
 
-    // 获取卡密最新状态用于前端展示
-    const freshCard = req.card ? getCardById(req.card.id) : null;
-    const usage = freshCard ? {
-      usedCount: freshCard.used_count,
-      usedPoints: freshCard.used_points,
-      totalUses: freshCard.point_value,
-      maxPoints: freshCard.point_value,
-    } : null;
+    // 8. 直链生成成功后消耗卡密额度（与普通解析 /api/parse/link 保持一致）
+    let usage = null;
+    if (req.card) {
+      usage = consumeCard(req.card, { ip, fingerprint: fp });
+    }
 
     res.json({
       ok: true,
