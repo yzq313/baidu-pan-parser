@@ -1,6 +1,6 @@
 {
   "name": "baidu-pan-parser",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "private": true,
   "description": "百度网盘分享链接解析站 - 后端账号直链解析 + macOS 风格前端",
   "type": "module",
