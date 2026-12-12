@@ -53,7 +53,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
     service: 'baidu-pan-parser',
-    version: '2.0.0',
+    version: '2.1.1',
     siteName: settings.site_name,
     cardRequired: settings.card_required === '1',
     accounts: listAccounts().length,

@@ -3,88 +3,54 @@
  */
 import express from 'express';
 import {
+  db,
   addLog,
   getAccountCookie,
   markAccountUsed,
   pickAccountFor,
   pickAccountExcluding,
-  setAccountEnabled,
   setAccountStatus,
   updateAccountTransferCount,
   getAccount,
   addTransferLog,
 } from '../db.js';
 import { BaiduError } from '../baidu/client.js';
-import { createDirectLink, createDirectLinksBatch, resolveShare } from '../baidu/parser.js';
+import { createDirectLink, createDirectLinksBatch, resolveShare, isVerificationRequired } from '../baidu/parser.js';
 import { transferAndGetLinks } from '../baidu/transfer.js';
 import { consumeCard, logCardReject, clientIp, fingerprintOf, assertFileSize } from '../cards.js';
 
 const router = express.Router();
 
-/**
- * 账号级故障：Cookie 失效、安全验证风控、触发验证码——
- * 出现这类错误时自动停用当前账号并切换下一个，避免用户请求直接失败
- */
-function isAccountFault(err) {
-  return err instanceof BaiduError && [-130, -6, 9019, -20, 40].includes(err.errno);
+function logUpstreamFailure(err, accountId) {
+  if (!err.upstream) return;
+  console.warn('[baidu-parse-failed]', JSON.stringify({
+    ...err.upstream, accountId: accountId ?? null, code: err.code, errno: err.errno ?? null,
+  }));
 }
 
-/**
- * 带账号故障切换的执行器：
- *   - 账号级故障 → 自动停用该账号，切换下一个可用账号重试（对用户透明）
- *   - 显式指定 account_id 时尊重选择：失败直接抛错，不自动停用/切换
- *   - 全部账号故障后抛最后一个错误（并说明已自动停用）
- * @param {object} req 请求（读取 body.account_id）
- * @param {'browse'|'download'|null} purpose 用途：browse=文件列表 / download=下载直链（角色过滤）
- * @param {(row, cookie) => Promise<any>} run 实际解析逻辑，成功即返回（内部完成响应）
- */
+/** 仅跳过本地无法解密的账号；收到百度拒绝后不自动换号。 */
 async function withAccountFailover(req, run, purpose = null) {
   const explicitId = req.body?.account_id ? Number(req.body.account_id) : null;
   const tried = new Set();
-  let disabledCount = 0;
-  let lastError = null;
-
   for (let guard = 0; guard < 20; guard++) {
-    const row = explicitId
-      ? (tried.has(explicitId) ? null : pickAccountFor(purpose, explicitId))
-      : pickAccountExcluding([...tried], purpose);
+    const row = explicitId ? pickAccountFor(purpose, explicitId) : pickAccountExcluding([...tried], purpose);
     if (!row) break;
-
     const cookie = getAccountCookie(row.id);
     if (!cookie) {
       tried.add(row.id);
-      lastError = new BaiduError(`账号 #${row.id} 的 Cookie 无法解密，请重新添加`, {
-        code: 'COOKIE_DECRYPT_FAILED',
-        status: 400,
-      });
+      if (explicitId) break;
       continue;
     }
-
     try {
       return await run(row, cookie);
     } catch (err) {
       err.accountRow = row;
-      lastError = err;
-      if (explicitId) throw err;
-      if (isAccountFault(err)) {
-        setAccountEnabled(row.id, false);
-        setAccountStatus(row.id, 'error', `解析失败自动停用：${err.message}`);
-        tried.add(row.id);
-        disabledCount++;
-        continue;
-      }
+      if (isVerificationRequired(err)) setAccountStatus(row.id, 'verify_required', err.message);
       throw err;
     }
   }
-
-  if (lastError && disabledCount > 0) {
-    lastError.message = `${lastError.message}（故障账号已自动停用，共 ${disabledCount} 个；${
-      explicitId ? '' : '可后台「批量启用」重新启用或更新 Cookie'
-    }）`;
-  }
-  throw lastError || new BaiduError('没有可用的百度账号，请在后台添加或启用账号', {
-    code: 'NO_ACCOUNT',
-    status: 400,
+  throw new BaiduError('没有可用的百度账号，请在后台检查账号角色、登录状态和待验证状态', {
+    code: 'NO_ACCOUNT', status: 400,
   });
 }
 
@@ -119,6 +85,7 @@ router.post('/list', async (req, res) => {
         surl: share.surl,
         account_id: row.id,
         ok: true,
+        event_kind: 'browse',
         message: `列出 ${share.files.length} 个文件`,
         ...logContext(req, row),
         file_name: firstFile?.name || '',
@@ -165,21 +132,20 @@ router.post('/link', async (req, res) => {
       }, { ...dirContext(req.body), uaType: row.ua_type });
       markAccountUsed(row.id);
       setAccountStatus(row.id, 'ok', 'Cookie 有效');
-      addLog({
-        surl: result.surl,
-        account_id: row.id,
-        ok: true,
-        message: `生成直链：${result.file.name}`,
-        ...logContext(req, row),
-        file_name: result.file.name,
-        file_size: result.size || result.file.size || 0,
-      });
-
-      // 直链生成成功才消耗卡密额度
-      let usage = null;
-      if (req.card) {
-        usage = consumeCard(req.card, { ip: clientIp(req), fingerprint: fingerprintOf(req) });
-      }
+      const usage = db.transaction(() => {
+        const usage = req.card ? consumeCard(req.card, { ip: clientIp(req), fingerprint: fingerprintOf(req) }) : null;
+        addLog({
+          surl: result.surl,
+          account_id: row.id,
+          ok: true,
+          event_kind: 'link',
+          message: `生成直链：${result.file.name}`,
+          ...logContext(req, row),
+          file_name: result.file.name,
+          file_size: result.size || result.file.size || 0,
+        });
+        return usage;
+      })();
       return { result, row, usage };
     }, 'download');
 
@@ -230,36 +196,37 @@ router.post('/batch', async (req, res) => {
         validateFile: (file) => {
           if (req.card) assertFileSize(req.card, file.size);
         },
+        onFailure: (err) => logUpstreamFailure(err, row.id),
       }, browseCtx);
 
       const ctx = logContext(req, row);
-      for (const r of batch.results) {
-        if (r.ok) {
-          addLog({
-            surl: batch.surl,
-            account_id: row.id,
-            ok: true,
-            message: `批量生成直链：${r.name}`,
-            ...ctx,
-            file_name: r.name,
-            file_size: r.size || 0,
-          });
-          // 每个成功生成的直链消耗一次额度
-          if (req.card) {
-            consumeCard(req.card, { ip: clientIp(req), fingerprint: fingerprintOf(req) });
+      db.transaction(() => {
+        for (const r of batch.results) {
+          if (r.ok) {
+            if (req.card) consumeCard(req.card, { ip: ctx.ip, fingerprint: ctx.fingerprint });
+            addLog({
+              surl: batch.surl,
+              account_id: row.id,
+              ok: true,
+              event_kind: 'link',
+              message: `批量生成直链：${r.name}`,
+              ...ctx,
+              file_name: r.name,
+              file_size: r.size || 0,
+            });
+          } else {
+            addLog({
+              surl: batch.surl,
+              account_id: row.id,
+              ok: false,
+              message: `批量生成直链失败：${r.name || `fs_id=${r.fsId}`} — ${r.message}`,
+              ...ctx,
+              file_name: r.name || '',
+              file_size: 0,
+            });
           }
-        } else {
-          addLog({
-            surl: batch.surl,
-            account_id: row.id,
-            ok: false,
-            message: `批量生成直链失败：${r.name || `fs_id=${r.fsId}`} — ${r.message}`,
-            ...ctx,
-            file_name: r.name || '',
-            file_size: 0,
-          });
         }
-      }
+      })();
       return { results: batch.results, row };
     }, 'download');
 
@@ -277,13 +244,28 @@ router.post('/batch', async (req, res) => {
 
 /** POST /api/parse/vip  VIP 转存解析（需要会员账号 + 有效卡密） */
 router.post('/vip', async (req, res) => {
-  const { url, password } = req.body || {};
+  const { url, password = '', action = 'link', fs_id, ...bodyCtx } = req.body || {};
   if (!url) return res.status(400).json({ ok: false, message: '请提供分享链接' });
 
   const fp = fingerprintOf(req);
   const ip = clientIp(req);
 
   try {
+    // VIP 浏览阶段复用普通解析的文件列表接口，只读取目录，不转存或生成直链。
+    if (action === 'list') {
+      const { share, row } = await withAccountFailover(req, async (row, cookie) => {
+        const share = await resolveShare(cookie, url, password, { ...dirContext(bodyCtx), uaType: row.ua_type });
+        markAccountUsed(row.id);
+        setAccountStatus(row.id, 'ok', 'Cookie 有效');
+        return { share, row };
+      }, 'browse');
+      return res.json({ ok: true, message: 'VIP 文件列表读取成功', data: {
+        surl: share.surl, password: share.password, dir: share.dir || '',
+        shareid: share.shareid, uk: share.uk, seckey: share.seckey,
+        account: { id: row.id, name: row.name }, files: share.files,
+      }});
+    }
+    if (!fs_id) return res.status(400).json({ ok: false, message: '请先选择要生成直链的文件' });
     // 1. 卡密会话已由 requireCard 中间件校验（req.card），额度在解析成功后统一扣减
 
     // 2. 选择 VIP 账号（需要会员且今日转存次数 < 100）
@@ -319,7 +301,11 @@ router.post('/vip', async (req, res) => {
     }
 
     // 3. VIP 完整链路：wxlist（复用普通解析格式）-> 转存会员网盘 -> pcs/file 直链
-    const { surl, results: linkResults } = await transferAndGetLinks(cookie, url, password || '');
+    const { surl, results: linkResults } = await transferAndGetLinks(cookie, url, password || '', { fsIds: [String(fs_id)], shareCtx: dirContext(bodyCtx) }).catch((err) => {
+      if (isVerificationRequired(err)) setAccountStatus(vipAccount.id, 'verify_required', err.message);
+      err.accountRow = vipAccount;
+      throw err;
+    });
 
     // 4. 记录转存日志
     for (const link of linkResults) {
@@ -338,37 +324,29 @@ router.post('/vip', async (req, res) => {
     updateAccountTransferCount(vipAccount.id);
     markAccountUsed(vipAccount.id);
 
-    // 6. 记录解析日志
-    const okCount = linkResults.filter((l) => l.ok).length;
-    addLog({
-      surl,
-      account_id: vipAccount.id,
-      ok: okCount > 0,
-      errno: okCount > 0 ? null : (linkResults.find((l) => !l.ok)?.errno ?? null),
-      message: okCount > 0 ? `VIP 转存成功（${okCount}/${linkResults.length}）` : `VIP 转存失败：${linkResults[0]?.message || '未知错误'}`,
-      ip,
-      fingerprint: fp,
-      card_mask: req.card?.cardMask || '',
-      account_name: vipAccount.name,
-    });
-
-    // 7. 直链生成成功后消耗卡密额度（与普通解析 /api/parse/link 保持一致）
-    if (okCount === 0) {
-      return res.status(502).json({
-        ok: false,
-        code: 'VIP_LINK_FAILED',
-        message: linkResults[0]?.message || '不限速直链生成失败',
-      });
+    const successful = linkResults.filter((l) => l.ok && l.dlink);
+    const okCount = successful.length;
+    if (!okCount) {
+      const failure = linkResults[0];
+      const message = failure?.message || '不限速直链生成失败';
+      addLog({ surl, account_id: vipAccount.id, ok: false, errno: failure?.errno ?? null,
+        message: `VIP 转存失败：${message}`, ...logContext(req, vipAccount) });
+      return res.status(502).json({ ok: false, code: 'VIP_LINK_FAILED', message });
     }
-    let usage = null;
-    if (req.card) {
-      usage = consumeCard(req.card, { ip, fingerprint: fp });
-    }
+    const usage = db.transaction(() => {
+      const usage = req.card ? consumeCard(req.card, { ip, fingerprint: fp }) : null;
+      for (const link of successful) {
+        addLog({ surl, account_id: vipAccount.id, ok: true, event_kind: 'link',
+          message: `VIP 生成直链：${link.name}`, ...logContext(req, vipAccount),
+          file_name: link.name, file_size: link.size });
+      }
+      return usage;
+    })();
 
     res.json({
       ok: true,
       message: `VIP 转存生成 ${okCount} 个不限速直链`,
-      data: linkResults.filter((l) => l.ok),
+      data: successful,
       ...(usage ? { usage } : {}),
     });
   } catch (err) {
@@ -383,17 +361,15 @@ function handleError(res, err, meta) {
   const status = err instanceof BaiduError ? err.status : 500;
   const code = err instanceof BaiduError ? err.code : 'INTERNAL_ERROR';
 
-  // 账号级故障（Cookie 失效 / 触发验证）标记为异常，便于前端提示
-  if (meta.accountId) {
-    const accountErrors = ['SHARE_LIST_FAILED', 'SIGN_FAILED', 'SHAREDOWNLOAD_FAILED', 'SIGN_INVALID'];
-    if (accountErrors.includes(code) || [9019, -20].includes(err.errno)) {
-      setAccountStatus(meta.accountId, 'error', err.message);
-    }
+  const accountId = meta.accountId ?? err.accountRow?.id ?? null;
+  logUpstreamFailure(err, accountId);
+  if (accountId && isVerificationRequired(err) && !err.accountRow) {
+    setAccountStatus(accountId, 'verify_required', err.message);
   }
 
   addLog({
     surl: meta.surl || '',
-    account_id: meta.accountId || null,
+    account_id: accountId,
     ok: false,
     errno: err.errno ?? null,
     message: err.message,

@@ -70,10 +70,6 @@ export async function transferFiles(cookie, share, files) {
         'User-Agent': UA_BROWSER,
         Referer: `${PAN_HOST}/s/${share.surl.replace(/^1/, '')}`,
         'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json, text/plain, */*',
-        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Cache-Control': 'no-cache',
       },
     },
   );
@@ -85,11 +81,12 @@ export async function transferFiles(cookie, share, files) {
       '-70': '部分文件转存失败（可能包含违规文件或权限不足）',
       105: '转存请求错误，分享信息可能已变化，请重试',
       '-9': '提取码错误',
+      2: '百度拒绝转存该文件（errno=2）：可能是分享权限、文件状态或账号转存权限限制；文件未转存',
       '-6': '身份验证失败，Cookie 可能已失效',
       '-130': '账号触发安全验证（mis_105），请在浏览器完成验证后更新 Cookie',
     };
     throw new BaiduError(map[data.errno] || `转存失败（errno=${data.errno}）`, {
-      errno: data.errno,
+      errno: Number(data.errno),
       code: 'TRANSFER_FAILED',
       status: errnoToHttp(data.errno),
     });
@@ -131,10 +128,6 @@ export async function getOwnedFileDlink(cookie, fsId) {
       headers: {
         'User-Agent': UA_BROWSER,
         Referer: `${PAN_HOST}/disk/main`,
-        Accept: 'application/json, text/plain, */*',
-        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Cache-Control': 'no-cache',
       },
     });
     const data = await readJson(res, '获取网盘直链');
@@ -197,6 +190,7 @@ export async function transferAndGetLinks(cookie, urlOrCode, password = '', opts
       fsId: src?.fsId || t.fromFsId || '',
       toFsId: t.fsId,
       name: src?.name || t.path?.split('/').pop() || 'file',
+      path: src?.path || '',
       size: src?.size || 0,
     };
     try {
@@ -230,10 +224,6 @@ export async function deleteTransferredFiles(cookie, fsIds = []) {
         'User-Agent': UA_BROWSER,
         Referer: `${PAN_HOST}/disk/main`,
         'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json, text/plain, */*',
-        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Cache-Control': 'no-cache',
       },
     },
   );

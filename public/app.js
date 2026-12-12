@@ -64,33 +64,6 @@ function cleanShareUrlInput() {
   if (cleaned !== raw) input.value = cleaned;
 }
 
-/** VIP 链接变化时同步提取码；用户手动改过则不再覆盖 */
-function syncVipPwdFromUrl() {
-  const input = $('vipSharePwd');
-  if (!input) return;
-  const pwd = extractPwdFromUrl($('vipShareUrl')?.value || '');
-  if (pwd) {
-    if (!input.value || input.value === state.vipAutoPwd) {
-      input.value = pwd;
-      state.vipAutoPwd = pwd;
-    }
-  } else if (input.value === state.vipAutoPwd) {
-    input.value = '';
-    state.vipAutoPwd = '';
-  }
-}
-
-/** VIP 链接输入后自动清理：识别到 pwd 时仅保留到提取码为止，去掉 #hash 等尾部内容 */
-function cleanVipShareUrlInput() {
-  const input = $('vipShareUrl');
-  if (!input) return;
-  const raw = String(input.value || '');
-  const m = raw.match(/[?&]pwd=([^&#\s]+)/i);
-  if (!m) return;
-  const cleaned = raw.slice(0, m.index + m[0].length);
-  if (cleaned !== raw) input.value = cleaned;
-}
-
 function fileKind(name, isDir) {
   if (isDir) return 'dir';
   const ext = (String(name).split('.').pop() || '').toLowerCase();
@@ -333,53 +306,6 @@ async function doParse(opts = {}) {
   } finally { setBtnLoading(btn, false); }
 }
 
-/**
- * VIP 解析：转存分享 + 不限速直链
- * 保持与普通解析相同的链接/提取码识别逻辑
- */
-async function doVipParse() {
-  const url = $('vipShareUrl').value.trim();
-  const password = $('vipSharePwd').value.trim();
-  if (!url) return toast('请输入分享链接', 'error');
-  if (!cardReady()) return;
-
-  const btn = $('vipParseBtn');
-  setBtnLoading(btn, true, 'VIP 解析中…');
-  setStep(1);
-  
-  try {
-    const res = await api('/api/parse/vip', { method: 'POST', body: { url, password } });
-    
-    if (res.data && res.data.length) {
-      // 显示文件列表（与普通解析保持一致）
-      state.files = res.data.map((f) => ({ 
-        fs_id: f.fsId, 
-        server_filename: f.name, 
-        size: f.size 
-      }));
-      state.links = {};
-      state.vipMode = true;  // 标记当前是 VIP 模式
-      
-      // 存储所有已生成的直链
-      res.data.forEach(f => { 
-        if (f.dlink) state.links[f.fsId] = f.dlink; 
-      });
-      
-      renderFiles({ files: state.files, vip: true });
-      setStep(2);
-      
-      const successCount = res.data.filter(f => f.ok).length;
-      toast(`VIP 解析成功，${successCount} 个不限速直链已生成`, 'success');
-    } else {
-      toast('VIP 解析成功，但未返回有效直链', 'warning');
-      setStep(1);
-    }
-  } catch (err) {
-    toast(err.message, 'error');
-    setStep(1);
-  } finally { setBtnLoading(btn, false); }
-}
-
 function setStep(n) {
   [1, 2, 3].forEach((i) => {
     const el = $(`step${i}`);
@@ -415,6 +341,7 @@ function renderFiles(data) {
   const card = $('fileCard');
   const list = $('fileList');
   $('fileCount').textContent = state.files.length;
+  $('batchBtn').disabled = !state.files.some((f) => !f.isDir);
   renderBreadcrumb();
   if (!state.files.length) {
     list.innerHTML = '<div style="padding:28px;text-align:center;color:var(--text-tertiary);font-size:12.5px;line-height:1.7">该目录为空<br><span style="font-size:11.5px">可返回上一级查看其他文件，或确认链接有效、提取码正确</span></div>';
@@ -428,7 +355,7 @@ function renderFiles(data) {
       <div class="file-icon ${kind}">${KIND_LABEL[kind]}</div>
       <div class="file-main">
         <div class="file-name" title="${escapeHtml(f.path || f.name)}">${escapeHtml(f.name)}</div>
-        <div class="file-meta">${f.isDir ? '文件夹' : formatSize(f.size)} · fs_id ${escapeHtml(f.fsId)}</div>
+        <div class="file-meta">${escapeHtml(f.path || f.name)} · ${f.isDir ? '文件夹' : formatSize(f.size)} · fs_id ${escapeHtml(f.fsId)}</div>
       </div>
       <div class="file-actions">
         ${f.isDir ? '<span class="dir-open">打开 ›</span>' : `<button class="btn btn-sm btn-primary" data-fsid="${escapeHtml(f.fsId)}">生成直链</button>`}
@@ -447,21 +374,9 @@ function renderFiles(data) {
 }
 
 async function createLink(fsId, btn) {
-  // VIP 模式下使用 VIP 输入框的链接和提取码
-  const isVip = state.vipMode === true;
-  const url = isVip ? $('vipShareUrl').value.trim() : $('shareUrl').value.trim();
-  const password = isVip ? $('vipSharePwd').value.trim() : $('sharePwd').value.trim();
+  const url = $('shareUrl').value.trim();
+  const password = $('sharePwd').value.trim();
   if (!cardReady()) return;
-
-  // VIP 解析已经生成了直链，直接返回
-  if (isVip && state.links[fsId]) {
-    const file = state.files.find(f => f.fs_id === fsId);
-    if (file) {
-      showLink(file.server_filename, state.links[fsId], file.size);
-      toast('不限速直链已生成（VIP）', 'success');
-    }
-    return;
-  }
 
   setBtnLoading(btn, true, '生成中');
   setStep(3);
@@ -562,8 +477,7 @@ async function checkHealth() {
 function bindEvents() {
   $$('.nav-item').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
   $$('.mobile-tab').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
-  $('parseBtn').addEventListener('click', doParse);
-  $('vipParseBtn').addEventListener('click', doVipParse);
+  $('parseBtn').addEventListener('click', () => doParse());
   $('batchBtn').addEventListener('click', batchCreateLinks);
   $('shareUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') doParse(); });
   $('shareUrl').addEventListener('input', () => {
@@ -572,12 +486,6 @@ function bindEvents() {
   });
   $('sharePwd').addEventListener('input', () => { state.autoPwd = ''; });
 
-  // VIP 输入框监听
-  $('vipShareUrl').addEventListener('input', () => {
-    syncVipPwdFromUrl();
-    cleanVipShareUrlInput();
-  });
-  $('vipSharePwd').addEventListener('input', () => { state.vipAutoPwd = ''; });
   $('copyLinkBtn').addEventListener('click', () => copyText($('linkUrl').value));
   $('downloadBtn').addEventListener('click', () => {
     const dlink = $('linkUrl').value;
@@ -615,7 +523,6 @@ function bindEvents() {
 (async function init() {
   bindEvents();
   syncPwdFromUrl();
-  syncVipPwdFromUrl();
   await loadSite();
   renderGate();
   await checkHealth();

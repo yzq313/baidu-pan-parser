@@ -113,6 +113,28 @@ async function doLogout() {
   toast('已退出登录');
 }
 
+/* ---------------- 移动端“更多”菜单 ---------------- */
+function closeMobileMoreMenu() {
+  const menu = $('mobileMoreMenu');
+  const backdrop = $('mobileMoreBackdrop');
+  const button = $('mobileMoreBtn');
+  if (!menu || !backdrop || !button) return;
+  menu.hidden = true;
+  backdrop.hidden = true;
+  button.setAttribute('aria-expanded', 'false');
+}
+
+function toggleMobileMoreMenu(force) {
+  const menu = $('mobileMoreMenu');
+  const backdrop = $('mobileMoreBackdrop');
+  const button = $('mobileMoreBtn');
+  if (!menu || !backdrop || !button) return;
+  const open = force ?? menu.hidden;
+  menu.hidden = !open;
+  backdrop.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+}
+
 /* ---------------- 视图切换 ---------------- */
 
 const VIEW_TITLES = {
@@ -128,7 +150,13 @@ const VIEW_TITLES = {
 function switchView(view) {
   state.currentView = view;
   $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.view === view));
-  $$('.mobile-tab').forEach((n) => n.classList.toggle('active', n.dataset.view === view));
+  $$('.mobile-tab[data-view]').forEach((n) => {
+    const active = n.dataset.view === view;
+    n.classList.toggle('active', active);
+    if (active) n.setAttribute('aria-current', 'page');
+    else n.removeAttribute('aria-current');
+  });
+  closeMobileMoreMenu();
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
   const t = $('toolbarTitle');
   if (t) t.textContent = VIEW_TITLES[view] || '';
@@ -222,7 +250,7 @@ function renderAccounts() {
     const remark = a.name && a.name !== title ? `备注：${a.name}` : '';
     const uaBadge = a.uaType && a.uaType !== 'browser' ? `<span class="ua-badge ua-${a.uaType}" title="User-Agent 来源：${a.uaType === 'android' ? 'Android 客户端' : 'iOS 客户端'}">${a.uaType === 'android' ? 'Android' : 'iOS'}</span>` : '';
     const subtitle = [uaBadge, remark, a.uid || 'uid 未识别'].filter(Boolean).join(' · ');
-    const st = { ok: ['ok', '正常'], error: ['err', '异常'], unknown: ['idle', '未检测'] }[a.status] || ['idle', '未检测'];
+    const st = { ok: ['ok', '正常'], error: ['err', '异常'], verify_required: ['err', '待人工验证'], unknown: ['idle', '未检测'] }[a.status] || ['idle', '未检测'];
     const vip = VIP_BADGE[a.vipType];
     const ROLE_LABEL = { all: ['通用', '通用：浏览文件 + 生成直链'], browse: ['仅浏览', '仅浏览：只获取文件列表，不生成直链'], download: ['仅下载', '仅下载：只生成直链（会员号推荐）'] };
     const roleInfo = ROLE_LABEL[a.role || 'all'];
@@ -235,6 +263,7 @@ function renderAccounts() {
       : '';
     const dotCls = a.enabled ? st[0] : 'warn';
     const dotTitle = a.enabled ? (a.statusMsg || st[1]) : '账号已停用，不参与解析';
+    const checkMessage = a.statusMsg && a.status !== 'ok' ? `<div class="account-check-message is-error" role="status">${escapeHtml(a.statusMsg)}</div>` : (a.status === 'ok' && a.statusMsg ? `<div class="account-check-message is-ok" role="status">${escapeHtml(a.statusMsg)}</div>` : '<div class="account-check-message" role="status" hidden></div>');
     return `
     <div class="account-card${a.enabled ? '' : ' is-disabled'}">
       <div class="account-head">
@@ -245,6 +274,8 @@ function renderAccounts() {
         </div>
         <span class="status-dot ${dotCls}" title="${escapeHtml(dotTitle)}"></span>
       </div>
+      ${a.vipType === 2 || a.svipExpiresOn ? `<div class="account-svip-expiry">超级会员到期日 <b>${escapeHtml(a.svipExpiresOn || '未记录')}</b>${a.svipExpiresOn ? '<span>手动记录</span>' : ''}</div>` : ''}
+      <div class="account-svip-expiry" title="账号添加到本站的服务器本地时间">添加日期 <b>${escapeHtml(a.createdAt ? formatDate(a.createdAt) : '未记录')}</b></div>
       ${a.quotaTotal
         ? `<div><div class="quota-text"><span>已用 ${formatSize(a.quotaUsed)}</span><span>共 ${formatSize(a.quotaTotal)}</span></div><div class="quota-bar" style="margin-top:5px"><div class="quota-fill ${cls}" style="width:${pct.toFixed(1)}%"></div></div></div>`
         : '<div class="quota-text"><span>容量信息未知</span></div>'}
@@ -253,7 +284,7 @@ function renderAccounts() {
         <span title="该账号今天（本地时间）解析成功的文件总大小">今日已解析 <b>${a.parseTodayBytes ? formatSize(a.parseTodayBytes) : '0'}</b></span>
       </div>
       <div class="account-cookie">${escapeHtml(a.cookieMask || '')}</div>
-      ${a.statusMsg && a.status !== 'ok' ? `<div class="tiny" style="color:var(--red)">${escapeHtml(a.statusMsg)}</div>` : ''}
+      ${checkMessage}
       <div class="account-actions">
         <select class="select select-sm" data-act="role" title="账号角色分工" style="max-width:110px">
           <option value="all" ${(a.role || 'all') === 'all' ? 'selected' : ''}>通用</option>
@@ -321,12 +352,25 @@ async function handleAccountAction(acc, act, btn) {
     return;
   }
   if (act === 'check') {
+    const card = btn.closest('.account-card');
+    const messageEl = card?.querySelector('.account-check-message');
     setBtnLoading(btn, true, '检测中');
     try {
       const res = await adminApi(`/api/admin/accounts/${acc.id}/check`, { method: 'POST' });
-      toast(res.message, res.ok ? 'success' : 'error');
-      await loadAccounts();
-    } catch (err) { toast(err.message, 'error'); setBtnLoading(btn, false); }
+      const updated = res.data || {};
+      Object.assign(acc, updated);
+      if (messageEl) {
+        messageEl.hidden = false;
+        messageEl.textContent = res.message;
+        messageEl.className = `account-check-message ${res.ok ? 'is-ok' : 'is-error'}`;
+      }
+      const dot = card?.querySelector('.status-dot');
+      if (dot) { dot.className = `status-dot ${acc.enabled ? (res.ok ? 'ok' : 'err') : 'warn'}`; dot.title = acc.enabled ? res.message : '账号已停用，不参与解析'; }
+    } catch (err) {
+      if (messageEl) { messageEl.hidden = false; messageEl.textContent = err.message; messageEl.className = 'account-check-message is-error'; }
+    } finally {
+      setBtnLoading(btn, false);
+    }
     return;
   }
   if (act === 'manage') {
@@ -342,6 +386,8 @@ function resetAccountModal() {
   $('accCookie').value = '';
   $('accName').value = '';
   $('accUaType').value = 'browser';
+  $('accSvipExpiry').value = '';
+  $('accSvipExpiryField').hidden = true;
 }
 
 /** 添加模式 */
@@ -368,7 +414,9 @@ function openAccountManage(acc) {
   $('accCookie').placeholder = '留空不修改；粘贴新 Cookie 自动校验';
   $('accName').value = acc.name === acc.username ? '' : (acc.name || '');
   $('accName').placeholder = '账号备注（可选）';
-  $('accUaType').value = acc.ua_type || 'browser';
+  $('accUaType').value = acc.uaType || 'browser';
+  $('accSvipExpiry').value = acc.svipExpiresOn || '';
+  $('accSvipExpiryField').hidden = false;
   $('accSave').textContent = '保存修改';
   $('accDefault').checked = !!acc.isDefault;
   $('accountModal').classList.add('show');
@@ -389,12 +437,10 @@ async function saveAccount() {
 
   /* ---- 编辑模式：改备注 / 用户名 / Cookie（可选） ---- */
   if (editingAccountId) {
-    const body = { is_default: isDefault, ua_type: uaType };
+    if (!$('accSvipExpiry').reportValidity()) return;
+    const body = { is_default: isDefault, ua_type: uaType, svip_expires_on: $('accSvipExpiry').value };
     if (name) body.name = name;
     if (cookie) body.cookie = cookie;
-    if (!cookie && !name) {
-      return toast('请至少修改备注或粘贴新 Cookie', 'error');
-    }
     if (cookie && !/BDUSS=/.test(cookie)) {
       return toast('Cookie 中未找到 BDUSS 字段，请确认复制了完整 Cookie', 'error');
     }
@@ -844,7 +890,11 @@ function bindEvents() {
   $('logoutBtn').addEventListener('click', doLogout);
 
   $$('.nav-item').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
-  $$('.mobile-tab').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
+  $$('.mobile-tab[data-view]').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
+  $('mobileMoreBtn')?.addEventListener('click', () => toggleMobileMoreMenu());
+  $('mobileMoreBackdrop')?.addEventListener('click', closeMobileMoreMenu);
+  $$('.mobile-more-item[data-view]').forEach((n) => n.addEventListener('click', () => switchView(n.dataset.view)));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMobileMoreMenu(); });
 
   $('refreshBtn').addEventListener('click', () => { switchView(state.currentView); toast('已刷新'); });
 
@@ -855,8 +905,13 @@ function bindEvents() {
     setBtnLoading(btn, true, '检测中…');
     try {
       const res = await adminApi('/api/admin/accounts/check-all', { method: 'POST' });
-      toast(res.message, 'success');
-      await loadAccounts();
+      for (const result of res.data?.results || []) {
+        const account = state.accounts.find((a) => a.id === result.id);
+        if (!account) continue;
+        account.status = result.ok ? 'ok' : 'error';
+        account.statusMsg = result.message;
+      }
+      renderAccounts();
     } catch (err) { toast(err.message, 'error'); }
     finally { setBtnLoading(btn, false); }
   });

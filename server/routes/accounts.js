@@ -47,6 +47,7 @@ router.post('/check-all', async (req, res) => {
     const accounts = listAccounts();
     const results = [];
     for (const acc of accounts) {
+      if (acc.status === 'verify_required') continue; // 仅允许管理员验证后单独检测。
       const cookie = getAccountCookie(acc.id);
       const check = cookie ? await checkAccount(cookie) : { ok: false, message: 'Cookie 无法解密，请重新添加', data: null };
       setAccountStatus(acc.id, check.ok ? 'ok' : 'error', check.message);
@@ -80,14 +81,14 @@ router.post('/enable-all', (req, res) => {
     const accounts = listAccounts();
     let changed = 0;
     for (const acc of accounts) {
-      if (!acc.enabled) {
+      if (!acc.enabled && acc.status !== 'verify_required') {
         setAccountEnabled(acc.id, true);
         changed++;
       }
     }
     res.json({
       ok: true,
-      message: changed ? `已启用 ${changed} 个账号` : '所有账号均处于启用状态',
+      message: changed ? `已启用 ${changed} 个账号` : '没有可批量启用的账号；待验证账号请先在百度官方页面处理',
       data: { total: accounts.length, changed },
     });
   } catch (err) {
@@ -201,6 +202,13 @@ router.put('/:id', async (req, res) => {
     if (!existing) return res.status(404).json({ ok: false, message: '账号不存在' });
 
     const patch = {};
+    if (req.body?.svip_expires_on !== undefined) {
+      const date = req.body.svip_expires_on;
+      if (typeof date !== 'string' || (date !== '' && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date < '1900-01-01'))) {
+        return res.status(400).json({ ok: false, message: '请输入有效的会员到期日期，或清空日期' });
+      }
+      patch.svip_expires_on = date;
+    }
     if (req.body?.name !== undefined && String(req.body.name).trim()) patch.name = String(req.body.name).trim();
     if (req.body?.username !== undefined && String(req.body.username).trim()) patch.username = String(req.body.username).trim();
     if (req.body?.ua_type !== undefined && String(req.body.ua_type).trim()) {

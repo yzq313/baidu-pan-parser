@@ -83,6 +83,10 @@ if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 
 if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'vip_type')) {
   db.exec(`ALTER TABLE accounts ADD COLUMN vip_type INTEGER DEFAULT -1`);
 }
+// 手动维护的超级会员到期日，空字符串表示尚未记录。
+if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'svip_expires_on')) {
+  db.exec(`ALTER TABLE accounts ADD COLUMN svip_expires_on TEXT NOT NULL DEFAULT ''`);
+}
 // 账号启用状态：0 停用（不参与解析）/ 1 启用
 if (!db.prepare(`PRAGMA table_info(accounts)`).all().some((col) => col.name === 'enabled')) {
   db.exec(`ALTER TABLE accounts ADD COLUMN enabled INTEGER DEFAULT 1`);
@@ -141,6 +145,7 @@ db.exec(`
 {
   const cols = db.prepare(`PRAGMA table_info(parse_logs)`).all().map((c) => c.name);
   for (const [name, def] of [
+    ['event_kind', `TEXT NOT NULL DEFAULT 'legacy'`],
     ['ip', `TEXT DEFAULT ''`],
     ['fingerprint', `TEXT DEFAULT ''`],
     ['file_name', `TEXT DEFAULT ''`],
@@ -264,15 +269,15 @@ export const cardStmt = {
 
 const stmt = {
   insert: db.prepare(`
-    INSERT INTO accounts (name, cookie, username, bdstoken, uid, avatar, quota_total, quota_used, status, status_msg, is_default, ua_type, vip_type, enabled)
-    VALUES (@name, @cookie, @username, @bdstoken, @uid, @avatar, @quota_total, @quota_used, @status, @status_msg, @is_default, @ua_type, @vip_type, @enabled)
+    INSERT INTO accounts (name, cookie, username, bdstoken, uid, avatar, quota_total, quota_used, status, status_msg, is_default, ua_type, vip_type, svip_expires_on, enabled)
+    VALUES (@name, @cookie, @username, @bdstoken, @uid, @avatar, @quota_total, @quota_used, @status, @status_msg, @is_default, @ua_type, @vip_type, @svip_expires_on, @enabled)
   `),
   list: db.prepare(`SELECT * FROM accounts ORDER BY is_default DESC, id ASC`),
   get: db.prepare(`SELECT * FROM accounts WHERE id = ?`),
   remove: db.prepare(`DELETE FROM accounts WHERE id = ?`),
   update: db.prepare(`
     UPDATE accounts SET name=@name, username=@username, bdstoken=@bdstoken, uid=@uid, avatar=@avatar,
-      quota_total=@quota_total, quota_used=@quota_used, status=@status, status_msg=@status_msg, ua_type=@ua_type, vip_type=@vip_type,
+      quota_total=@quota_total, quota_used=@quota_used, status=@status, status_msg=@status_msg, ua_type=@ua_type, vip_type=@vip_type, svip_expires_on=@svip_expires_on,
       enabled=@enabled, updated_at=datetime('now','localtime') WHERE id=@id
   `),
   setEnabled: db.prepare(`UPDATE accounts SET enabled=@enabled, updated_at=datetime('now','localtime') WHERE id=@id`),
@@ -281,8 +286,8 @@ const stmt = {
   markUsed: db.prepare(`UPDATE accounts SET use_count = use_count + 1, last_used_at = datetime('now','localtime') WHERE id=@id`),
   setStatus: db.prepare(`UPDATE accounts SET status=@status, status_msg=@status_msg WHERE id=@id`),
   addLog: db.prepare(`INSERT INTO parse_logs
-    (surl, account_id, ok, errno, message, ip, fingerprint, file_name, file_size, card_mask, account_name)
-    VALUES (@surl, @account_id, @ok, @errno, @message, @ip, @fingerprint, @file_name, @file_size, @card_mask, @account_name)`),
+    (surl, account_id, ok, errno, message, ip, fingerprint, file_name, file_size, card_mask, account_name, event_kind)
+    VALUES (@surl, @account_id, @ok, @errno, @message, @ip, @fingerprint, @file_name, @file_size, @card_mask, @account_name, @event_kind)`),
   recentLogs: db.prepare(`SELECT * FROM parse_logs ORDER BY id DESC LIMIT ?`),
   parseRecords: db.prepare(`SELECT id, surl, ip, fingerprint, file_name, file_size, card_mask, account_name, ok, errno, message, created_at
     FROM parse_logs ORDER BY id DESC LIMIT ? OFFSET ?`),
@@ -292,7 +297,9 @@ const stmt = {
       COALESCE(SUM(file_size), 0) AS total_bytes,
       COALESCE(SUM(CASE WHEN date(created_at) = date('now', 'localtime') THEN file_size ELSE 0 END), 0) AS today_bytes
     FROM parse_logs
-    WHERE ok = 1 AND account_id IS NOT NULL
+    WHERE account_id IS NOT NULL AND ok = 1 AND (event_kind = 'link' OR (event_kind = 'legacy' AND (
+      message LIKE '生成直链：%' OR message LIKE '批量生成直链：%' OR message LIKE 'VIP 转存成功（%'
+    )))
     GROUP BY account_id
   `),
   // 全站解析量：总数 + 最近 24 小时（滚动窗口，非自然日）
@@ -302,7 +309,9 @@ const stmt = {
       COALESCE(SUM(CASE WHEN created_at >= datetime('now', 'localtime', '-24 hours') THEN file_size ELSE 0 END), 0) AS bytes_24h,
       COALESCE(COUNT(CASE WHEN created_at >= datetime('now', 'localtime', '-24 hours') THEN 1 END), 0) AS count_24h
     FROM parse_logs
-    WHERE ok = 1
+    WHERE ok = 1 AND (event_kind = 'link' OR (event_kind = 'legacy' AND (
+      message LIKE '生成直链：%' OR message LIKE '批量生成直链：%' OR message LIKE 'VIP 转存成功（%'
+    )))
   `),
 };
 
@@ -350,6 +359,7 @@ export function publicAccount(row) {
     uaType: row.ua_type || 'browser',
     vipType: row.vip_type === undefined || row.vip_type === null ? -1 : Number(row.vip_type),
     enabled: row.enabled === undefined || row.enabled === null ? true : !!row.enabled,
+    svipExpiresOn: row.svip_expires_on || '',
     role: row.role || 'all',
     isDefault: !!row.is_default,
     useCount: row.use_count,
@@ -373,7 +383,7 @@ export function getAccountCookie(id) {
   return decryptCookie(row.cookie);
 }
 
-export function createAccount({ name, cookie, username = '', bdstoken = '', uid = '', avatar = '', quota_total = 0, quota_used = 0, status = 'unknown', status_msg = '', is_default = 0, ua_type = 'browser', vip_type = -1, enabled = 1 }) {
+export function createAccount({ name, cookie, username = '', bdstoken = '', uid = '', avatar = '', quota_total = 0, quota_used = 0, status = 'unknown', status_msg = '', is_default = 0, ua_type = 'browser', vip_type = -1, svip_expires_on = '', enabled = 1 }) {
   const info = stmt.insert.run({
     name,
     cookie: encryptCookie(cookie),
@@ -388,6 +398,7 @@ export function createAccount({ name, cookie, username = '', bdstoken = '', uid 
     is_default,
     ua_type,
     vip_type,
+    svip_expires_on,
     enabled,
   });
   return publicAccount(stmt.get.get(info.lastInsertRowid));
@@ -409,6 +420,7 @@ export function updateAccount(id, patch) {
     status_msg: patch.status_msg ?? row.status_msg,
     ua_type: patch.ua_type ?? row.ua_type ?? 'browser',
     vip_type: patch.vip_type ?? row.vip_type ?? -1,
+    svip_expires_on: patch.svip_expires_on ?? row.svip_expires_on ?? '',
     enabled: patch.enabled === undefined ? (row.enabled === undefined || row.enabled === null ? 1 : row.enabled) : (patch.enabled ? 1 : 0),
   };
   stmt.update.run(merged);
@@ -459,7 +471,7 @@ function pickByRole(purpose, excludeIds = []) {
   const rows = db
     .prepare(`
       SELECT * FROM accounts
-      WHERE enabled = 1
+      WHERE enabled = 1 AND status IS NOT 'verify_required'
         ${purpose ? `AND role IN ('all', '${purpose}')` : ''}
       ORDER BY is_default DESC,
         CASE status WHEN 'ok' THEN 0 ELSE 1 END,
@@ -477,7 +489,7 @@ export function pickAccountFor(purpose, preferredId = null) {
   // 显式指定账号时尊重选择，但要求启用且角色匹配；不符返回 null 让上层报错
   if (preferredId) {
     const row = stmt.get.get(preferredId);
-    if (row && row.enabled && (!purpose || ['all', purpose].includes(row.role || 'all'))) return row;
+    if (row && row.enabled && row.status !== 'verify_required' && (!purpose || ['all', purpose].includes(row.role || 'all'))) return row;
     return null;
   }
   return pickByRole(purpose);
@@ -517,6 +529,7 @@ export function addLog({
   file_size = 0,
   card_mask = '',
   account_name = '',
+  event_kind = 'other',
 }) {
   stmt.addLog.run({
     surl: surl || '',
@@ -530,6 +543,7 @@ export function addLog({
     file_size: Number(file_size) || 0,
     card_mask: card_mask || '',
     account_name: account_name || '',
+    event_kind,
   });
 }
 

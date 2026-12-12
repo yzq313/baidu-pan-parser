@@ -20,6 +20,38 @@ import {
   readJson,
 } from './client.js';
 
+const VERIFY_CODES = new Set([9019, -20]);
+
+export function isVerificationRequired(err) {
+  return err instanceof BaiduError && (err.code === 'UPSTREAM_VERIFICATION' || VERIFY_CODES.has(Number(err.errno)));
+}
+
+async function parseUpstream(stage, label, code, request) {
+  const started = Date.now();
+  let response;
+  try {
+    response = await request();
+    const payload = await readJson(response, label);
+    const errno = Number(payload?.errno);
+    const mis105 = errno === -130 && payload?.errtype === 'mis_105';
+    if (mis105 || VERIFY_CODES.has(errno)) {
+      throw new BaiduError(`百度要求安全验证${mis105 ? '（mis_105）' : ''}。请在百度网盘官方页面完成验证，再检查登录状态并按需更新 Cookie。`, {
+        code: 'UPSTREAM_VERIFICATION', errno, status: 429,
+      });
+    }
+    if (!payload || (payload.errno != null && errno !== 0)) {
+      throw new BaiduError(Number.isFinite(errno) ? describeErrno(errno) : `${label}失败：响应格式异常`, {
+        code, errno: Number.isFinite(errno) ? errno : null, status: errnoToHttp(errno),
+      });
+    }
+    return payload;
+  } catch (cause) {
+    const err = cause instanceof BaiduError ? cause : new BaiduError(`${label}失败：百度接口不可用`, { code: 'UPSTREAM_REQUEST_FAILED', status: 502 });
+    err.upstream = { stage, http: response?.status ?? cause.response?.status ?? null, elapsedMs: Date.now() - started };
+    throw err;
+  }
+}
+
 /**
  * 从用户输入中解析分享链接信息
  * 支持：
@@ -162,41 +194,17 @@ export async function fetchShareList(client, surl, password, opts = {}) {
     web: 1,
   });
 
-  // mis_105 风控是间歇性的，先间隔重试一次再判失败
-  let payload = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 1500));
-    const response = await client.post(
-      `${PAN_HOST}/share/wxlist?channel=weixin&version=2.2.2&clienttype=25&web=1`,
-      body,
-      {
-        headers: {
-          'User-Agent': UA_PAN,
-          Referer: `${PAN_HOST}/disk/home`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-          Accept: 'application/json, text/plain, */*',
-          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-          'X-Requested-With': 'XMLHttpRequest',
-          'Cache-Control': 'no-cache',
-          'Connection': 'keep-alive',
-        },
+  const payload = await parseUpstream('list', '获取分享文件列表', 'SHARE_LIST_FAILED', () => client.post(
+    `${PAN_HOST}/share/wxlist?channel=weixin&version=2.2.2&clienttype=25&web=1`,
+    body,
+    {
+      headers: {
+        'User-Agent': UA_PAN,
+        Referer: `${PAN_HOST}/disk/home`,
+        'Content-Type': 'application/x-www-form-urlencoded',
       },
-    );
-    payload = await readJson(response, '获取分享文件列表');
-    if (!(payload.errno === -130 && payload.errtype === 'mis_105')) break;
-  }
-  if (payload.errno !== undefined && payload.errno !== 0) {
-    let message = describeErrno(payload.errno);
-    // mis_105：账号被百度风控，需要浏览器完成安全验证后重新获取 Cookie
-    if (payload.errno === -130 && payload.errtype === 'mis_105') {
-      message = '百度账号触发安全验证（mis_105），分享接口临时不可用。请在浏览器登录 pan.baidu.com 完成验证，再更新后台 Cookie';
-    }
-    throw new BaiduError(message, {
-      errno: payload.errno,
-      code: 'SHARE_LIST_FAILED',
-      status: errnoToHttp(payload.errno),
-    });
-  }
+    },
+  ));
 
   // 百度 wxlist 的成功响应把业务数据放在 data 字段内：
   // { errno: 0, data: { list, seckey, shareid, uk, title, fileNums } }
@@ -248,35 +256,16 @@ export async function fetchSign(client, surl, ctx = {}) {
   if (ctx.shareid) params.shareid = ctx.shareid;
   if (ctx.uk) params.uk = ctx.uk;
 
-  // mis_105 风控重试（与 wxlist 保持一致）
-  let payload = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 1500));
-    const response = await client.get(
-      `${PAN_HOST}/share/tplconfig`,
-      {
-        params,
-        headers: {
-          'User-Agent': UA_SIGN,
-          Referer: `${PAN_HOST}/s/${surl.replace(/^1/, '')}`,
-          Accept: 'application/json, text/plain, */*',
-          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-          'X-Requested-With': 'XMLHttpRequest',
-          'Cache-Control': 'no-cache',
-        },
+  const payload = await parseUpstream('signature', '获取下载签名', 'SIGN_FAILED', () => client.get(
+    `${PAN_HOST}/share/tplconfig`,
+    {
+      params,
+      headers: {
+        'User-Agent': UA_SIGN,
+        Referer: `${PAN_HOST}/s/${surl.replace(/^1/, '')}`,
       },
-    );
-    payload = await readJson(response, '获取下载签名');
-    if (!(payload.errno === -130 && payload.errtype === 'mis_105')) break;
-  }
-
-  if (payload.errno !== undefined && payload.errno !== 0) {
-    throw new BaiduError(describeErrno(payload.errno), {
-      errno: payload.errno,
-      code: 'SIGN_FAILED',
-      status: errnoToHttp(payload.errno),
-    });
-  }
+    },
+  ));
 
   // 兼容嵌套 data 与顶层两种结构
   const data = (payload.data && typeof payload.data === 'object') ? payload.data : payload;
@@ -306,44 +295,26 @@ export async function fetchDownloadLink(client, { sign, timestamp, seckey, share
     type: 'nolimit',
   });
 
-  // 单个直链请求也偶发 mis_105，简单重试一次
-  let payload = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 1000));
-    const response = await client.post(
-      `${PAN_HOST}/api/sharedownload`,
-      body,
-      {
-        params: {
-          app_id: APP_ID,
-          channel: 'chunlei',
-          clienttype: 12,
-          sign,
-          timestamp,
-          web: 1,
-        },
-        headers: {
-          'User-Agent': UA_BROWSER,
-          Referer: `${PAN_HOST}/disk/home`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-          Accept: 'application/json, text/plain, */*',
-          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-          'X-Requested-With': 'XMLHttpRequest',
-          'Cache-Control': 'no-cache',
-        },
+  const payload = await parseUpstream('download_link', '生成下载直链', 'SHAREDOWNLOAD_FAILED', () => client.post(
+    `${PAN_HOST}/api/sharedownload`,
+    body,
+    {
+      params: {
+        app_id: APP_ID,
+        channel: 'chunlei',
+        clienttype: 12,
+        sign,
+        timestamp,
+        web: 1,
       },
-    );
-    payload = await readJson(response, '生成下载直链');
-    if (!(payload.errno === -130 && payload.errtype === 'mis_105')) break;
-  }
+      headers: {
+        'User-Agent': UA_BROWSER,
+        Referer: `${PAN_HOST}/disk/home`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+    },
+  ));
 
-  if (payload.errno !== undefined && payload.errno !== 0) {
-    throw new BaiduError(describeErrno(payload.errno), {
-      errno: payload.errno,
-      code: 'SHAREDOWNLOAD_FAILED',
-      status: errnoToHttp(payload.errno),
-    });
-  }
   const item = (payload.list || [])[0] || {};
   if (!item.dlink) {
     throw new BaiduError('生成下载直链失败：接口未返回 dlink（文件过大或账号权限不足时常见）', {
@@ -474,6 +445,8 @@ export async function createDirectLinksBatch(cookie, urlOrCode, password, fsIds,
         dlink: link.dlink,
       });
     } catch (err) {
+      if (isVerificationRequired(err) || (err instanceof BaiduError && (err.status === 429 || Number(err.errno) === -130))) throw err;
+      hooks.onFailure?.(err);
       results.push({ fsId, ok: false, name: target.name, message: err.message });
     }
   }
