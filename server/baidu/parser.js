@@ -88,7 +88,8 @@ function decodeSeckey(seckey) {
 
 /* ---------------- wxlist 结果缓存（减少重复请求，降低风控触发） ---------------- */
 
-const SHARE_CACHE_TTL = Math.max(0, Number(process.env.BP_SHARE_CACHE_TTL_MS ?? 120000));
+/** 分享信息缓存 TTL（毫秒）：默认 10 分钟（120 秒偏短，高频查询易触风控） */
+const SHARE_CACHE_TTL = Math.max(0, Number(process.env.BP_SHARE_CACHE_TTL_MS ?? 600000));
 const SHARE_CACHE_MAX = 200;
 const shareCache = new Map(); // key -> { value, ts }
 
@@ -242,18 +243,24 @@ export async function fetchSign(client, surl, ctx = {}) {
   if (ctx.shareid) params.shareid = ctx.shareid;
   if (ctx.uk) params.uk = ctx.uk;
 
-  const response = await client.get(
-    `${PAN_HOST}/share/tplconfig`,
-    {
-      params,
-      headers: {
-        'User-Agent': UA_SIGN,
-        Referer: `${PAN_HOST}/s/${surl.replace(/^1/, '')}`,
+  // mis_105 风控重试（与 wxlist 保持一致）
+  let payload = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 1500));
+    const response = await client.get(
+      `${PAN_HOST}/share/tplconfig`,
+      {
+        params,
+        headers: {
+          'User-Agent': UA_SIGN,
+          Referer: `${PAN_HOST}/s/${surl.replace(/^1/, '')}`,
+        },
       },
-    },
-  );
+    );
+    payload = await readJson(response, '获取下载签名');
+    if (!(payload.errno === -130 && payload.errtype === 'mis_105')) break;
+  }
 
-  const payload = await readJson(response, '获取下载签名');
   if (payload.errno !== undefined && payload.errno !== 0) {
     throw new BaiduError(describeErrno(payload.errno), {
       errno: payload.errno,
@@ -290,35 +297,41 @@ export async function fetchDownloadLink(client, { sign, timestamp, seckey, share
     type: 'nolimit',
   });
 
-  const response = await client.post(
-    `${PAN_HOST}/api/sharedownload`,
-    body,
-    {
-      params: {
-        app_id: APP_ID,
-        channel: 'chunlei',
-        clienttype: 12,
-        sign,
-        timestamp,
-        web: 1,
+  // 单个直链请求也偶发 mis_105，简单重试一次
+  let payload = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 1000));
+    const response = await client.post(
+      `${PAN_HOST}/api/sharedownload`,
+      body,
+      {
+        params: {
+          app_id: APP_ID,
+          channel: 'chunlei',
+          clienttype: 12,
+          sign,
+          timestamp,
+          web: 1,
+        },
+        headers: {
+          'User-Agent': UA_BROWSER,
+          Referer: `${PAN_HOST}/disk/home`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
       },
-      headers: {
-        'User-Agent': UA_BROWSER,
-        Referer: `${PAN_HOST}/disk/home`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-    },
-  );
+    );
+    payload = await readJson(response, '生成下载直链');
+    if (!(payload.errno === -130 && payload.errtype === 'mis_105')) break;
+  }
 
-  const data = await readJson(response, '生成下载直链');
-  if (data.errno !== undefined && data.errno !== 0) {
-    throw new BaiduError(describeErrno(data.errno), {
-      errno: data.errno,
+  if (payload.errno !== undefined && payload.errno !== 0) {
+    throw new BaiduError(describeErrno(payload.errno), {
+      errno: payload.errno,
       code: 'SHAREDOWNLOAD_FAILED',
-      status: errnoToHttp(data.errno),
+      status: errnoToHttp(payload.errno),
     });
   }
-  const item = (data.list || [])[0] || {};
+  const item = (payload.list || [])[0] || {};
   if (!item.dlink) {
     throw new BaiduError('生成下载直链失败：接口未返回 dlink（文件过大或账号权限不足时常见）', {
       code: 'DLINK_MISSING',
