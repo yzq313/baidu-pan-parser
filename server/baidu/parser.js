@@ -119,7 +119,7 @@ function shareCacheSet(key, value) {
 }
 
 /** 提取码（seckey）可能需要多次 urldecode */
-function decodeSeKeyMulti(seckey) {
+export function decodeSeKeyMulti(seckey) {
   let s = decodeSeckey(seckey);
   for (let i = 0; i < 3; i++) {
     try {
@@ -333,6 +333,9 @@ function errnoToHttp(errno) {
   if (errno === 3 || errno === -6 || errno === -9) return 404;
   return 400;
 }
+
+/** errno -> HTTP 状态码（供 transfer 等模块复用） */
+export { errnoToHttp };
 
 /**
  * 完整解析：列出分享文件

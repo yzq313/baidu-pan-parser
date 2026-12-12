@@ -16,7 +16,7 @@ import {
 } from '../db.js';
 import { BaiduError } from '../baidu/client.js';
 import { createDirectLink, createDirectLinksBatch, resolveShare } from '../baidu/parser.js';
-import { transferShare, getUnlimitedDownloadLinksBatch } from '../baidu/transfer.js';
+import { transferAndGetLinks } from '../baidu/transfer.js';
 import { consumeCard, logCardReject, clientIp, fingerprintOf, assertFileSize } from '../cards.js';
 
 const router = express.Router();
@@ -318,58 +318,48 @@ router.post('/vip', async (req, res) => {
       return res.status(400).json({ ok: false, message: '账号 Cookie 解密失败' });
     }
 
-    // 3. 转存分享
-    const transferResult = await transferShare(cookie, url, password || '');
-    if (!transferResult.ok) throw new BaiduError(transferResult.message);
+    // 3. VIP 完整链路：wxlist（复用普通解析格式）-> 转存会员网盘 -> pcs/file 直链
+    const { surl, results: linkResults } = await transferAndGetLinks(cookie, url, password || '');
 
-    // 4. 批量生成不限速直链（优化版）
-    const transferredFsIds = transferResult.transferredFiles.map((f) => f.fs_id);
-    const links = await getUnlimitedDownloadLinksBatch(cookie, transferredFsIds);
-    
-    // 映射链接结果
-    const linkResults = transferResult.transferredFiles.map((file, idx) => {
-      const linkData = links[idx] || {};
-      return {
-        name: file.filename,
-        size: file.size,
-        fsId: file.fs_id,
-        dlink: linkData.dlink || '',
-        ok: !!linkData.dlink,
-        message: linkData.message || (linkData.dlink ? '获取成功' : '获取直链失败'),
-      };
-    });
-
-    // 5. 记录转存日志
+    // 4. 记录转存日志
     for (const link of linkResults) {
       addTransferLog({
         account_id: vipAccount.id,
-        share_surl: transferResult.surl,
-        share_fs_id: '', // 原始文件 fs_id
-        target_fs_id: link.fsId,
+        share_surl: surl,
+        share_fs_id: link.fsId || '',
+        target_fs_id: link.toFsId || '',
         dlink: link.dlink,
         status: link.ok ? 'completed' : 'failed',
         error_msg: link.ok ? '' : link.message,
       });
     }
 
-    // 6. 更新转存计数
+    // 5. 更新转存计数
     updateAccountTransferCount(vipAccount.id);
     markAccountUsed(vipAccount.id);
 
-    // 7. 记录解析日志
+    // 6. 记录解析日志
     const okCount = linkResults.filter((l) => l.ok).length;
     addLog({
-      surl: transferResult.surl,
+      surl,
       account_id: vipAccount.id,
-      ok: true,
-      message: `VIP 转存成功（${okCount}/${linkResults.length}）`,
+      ok: okCount > 0,
+      errno: okCount > 0 ? null : (linkResults.find((l) => !l.ok)?.errno ?? null),
+      message: okCount > 0 ? `VIP 转存成功（${okCount}/${linkResults.length}）` : `VIP 转存失败：${linkResults[0]?.message || '未知错误'}`,
       ip,
       fingerprint: fp,
       card_mask: req.card?.cardMask || '',
       account_name: vipAccount.name,
     });
 
-    // 8. 直链生成成功后消耗卡密额度（与普通解析 /api/parse/link 保持一致）
+    // 7. 直链生成成功后消耗卡密额度（与普通解析 /api/parse/link 保持一致）
+    if (okCount === 0) {
+      return res.status(502).json({
+        ok: false,
+        code: 'VIP_LINK_FAILED',
+        message: linkResults[0]?.message || '不限速直链生成失败',
+      });
+    }
     let usage = null;
     if (req.card) {
       usage = consumeCard(req.card, { ip, fingerprint: fp });
