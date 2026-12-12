@@ -3,9 +3,10 @@
  * 失败时给出具体原因：登录失效 / 安全验证风控 / 缺少 STOKEN / 网络错误；
  * 有效时附带会员状态（非会员账号下载会被百度限速）。
  */
-import { PAN_HOST, UA_BROWSER, createClient, readJson, BaiduError } from './client.js';
+import { PAN_HOST, UA_BROWSER, UA_PAN, createClient, readJson, BaiduError } from './client.js';
 
 const HEADERS = { 'User-Agent': UA_BROWSER, Referer: `${PAN_HOST}/disk/main` };
+const SHARE_RISK_ERRNOS = [-130, -20, 9019, 40];
 
 /** 会员状态文案：百度对非会员账号下载会限速 */
 const VIP_TEXT = {
@@ -14,12 +15,36 @@ const VIP_TEXT = {
   2: '超级会员（下载全速）',
 };
 
+/**
+ * 归纳分享接口探测结果：null = 探测通过（到达业务层）或未探测
+ * 策略：只把「身份失效 / 风控类」errno 判为失败，其余（2/3/-9 等业务码）都算通过——
+ * 因为它们说明请求已穿过登录与风控层，Cookie 具备解析能力。
+ */
+function diagnoseShareProbe(shareProbe) {
+  if (!shareProbe) return null;
+  const { errno, message } = shareProbe;
+  if (errno === -130) {
+    return '分享接口被风控（-130/mis_105）：账号信息接口正常，但解析分享会失败。请在浏览器登录 pan.baidu.com 完成安全验证后更新 Cookie';
+  }
+  if (errno === -6) {
+    return '登录已失效：分享接口返回身份验证失败（-6），BDUSS 已过期或无效，请重新登录并更新 Cookie';
+  }
+  if ([-20, 9019, 40].includes(errno)) {
+    return `触发百度安全验证（errno=${errno}）：请在浏览器登录 pan.baidu.com 完成验证，之后更新本账号 Cookie`;
+  }
+  // 无 errno 且带异常消息（非 JSON 响应 / 重定向到验证页等）：真实解析同样会失败
+  if ((errno === null || errno === undefined) && message) {
+    return `分享接口异常：${message}`;
+  }
+  return null;
+}
+
 /** 根据各接口返回的错误码归纳出具体失败原因 */
 function diagnose(diag) {
   const { template, loginInfo, files, network } = diag;
   const errtypes = [template?.errtype, loginInfo?.errtype].filter(Boolean);
   const riskErrno = [template?.errno, loginInfo?.errno, files?.errno].find(
-    (n) => n === -130 || n === -20 || n === 9019 || n === 40
+    (n) => SHARE_RISK_ERRNOS.includes(n)
   );
 
   // 1) 安全验证风控（mis_105 等）
@@ -62,7 +87,7 @@ export async function checkAccount(cookie) {
   const hasStoken = /STOKEN=/.test(cookie);
 
   const client = createClient(cookie);
-  const diag = { template: null, loginInfo: null, quota: null, files: null, network: null };
+  const diag = { template: null, loginInfo: null, quota: null, files: null, shareProbe: null, network: null };
   const info = { uid: '', avatar: '', bdstoken: '', vipType: 0, username: '' };
   let quota = { total: 0, used: 0 };
   let alive = false;
@@ -154,13 +179,62 @@ export async function checkAccount(cookie) {
       // ignore
     }
 
+    // 5) 分享接口探测：与真实解析同款 wxlist 请求。
+    //    账号信息接口正常 ≠ 分享接口可用（-130 风控只拦分享链路），
+    //    用一个必然「业务层报错」的假分享码探测：只要 errno 不是 -6/-130 等身份/风控类，
+    //    就说明请求穿过了登录与风控层，Cookie 具备解析能力。
+    try {
+      const body = new URLSearchParams({
+        shorturl: 'probe0000000',
+        dir: '',
+        root: 1,
+        pwd: '',
+        page: 1,
+        num: 1,
+        web: 1,
+      }).toString();
+      const r = await client.post(
+        `${PAN_HOST}/share/wxlist?channel=weixin&version=2.2.2&clienttype=25&web=1`,
+        body,
+        {
+          headers: {
+            'User-Agent': UA_PAN,
+            Referer: `${PAN_HOST}/disk/home`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+        },
+      );
+      const d = await readJson(r, '分享接口探测');
+      const errno = d?.errno;
+      // 业务层码（3=分享不存在 / -9=需要提取码 / 2=参数错误）说明已穿过登录与风控层
+      const passed = [3, -9, 2].includes(errno) ? 'business-ok' : null;
+      diag.shareProbe = passed
+        ? { errno: 0, probe: passed }
+        : { errno: errno ?? null, errtype: String(d?.errtype || '') };
+    } catch (e) {
+      if (e instanceof BaiduError) {
+        diag.shareProbe = { errno: e.errno ?? null, message: e.message };
+      } else if (!netErr(e)) {
+        diag.shareProbe = { errno: null, message: e.message };
+      }
+    }
+
     if (!alive && !info.uid && !quota.total) {
       return { ok: false, message: diagnose(diag), data: null };
+    }
+
+    // 分享接口探测明确失败（-130 风控 / -6 身份失效等）：解析链路必然不可用，直接判失败
+    const shareDiag = diagnoseShareProbe(diag.shareProbe);
+    if (shareDiag) {
+      return { ok: false, message: shareDiag, data: null };
     }
 
     let message = `Cookie 有效 · ${VIP_TEXT[info.vipType] || VIP_TEXT[0]}`;
     if (!hasStoken) {
       message += '；Cookie 缺少 STOKEN，解析分享文件时可能报未登录';
+    }
+    if (diag.shareProbe?.probe === 'business-ok') {
+      message += ' · 分享接口探测通过';
     }
 
     return {
