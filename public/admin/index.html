@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>管理后台 · 网盘解析站</title>
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin/admin.css">
+<link rel="stylesheet" href="/admin/admin.css?v=svip-date1">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23af52de'/><text y='72' x='50' text-anchor='middle' font-size='56' font-family='sans-serif' font-weight='bold' fill='white'>管</text></svg>">
 </head>
 <body>
@@ -43,19 +43,32 @@
 
 <!-- ==================== 后台主体 ==================== -->
 <div class="app" id="adminApp" style="display:none">
-  <!-- 移动端顶部导航（≤720px 显示） -->
-  <nav class="mobile-nav">
-    <div class="brand-logo" style="width:24px;height:24px;font-size:12px;background:linear-gradient(135deg,#af52de,#007aff)">管</div>
-    <div class="mobile-title">管理后台</div>
-    <div class="mobile-tab active" data-view="overview">总览</div>
-    <div class="mobile-tab" data-view="accounts">账号</div>
-    <div class="mobile-tab" data-view="cards">卡密</div>
-    <div class="mobile-tab" data-view="records">记录</div>
-    <div class="mobile-tab" data-view="transfers">转存</div>
-    <div class="mobile-tab" data-view="logs">日志</div>
-    <div class="mobile-tab" data-view="settings">设置</div>
-    <div class="mobile-tab" data-view="password">密码</div>
+  <!-- 移动端底部主导航；次级页面放入“更多”菜单 -->
+  <nav class="mobile-nav" aria-label="后台主导航">
+    <button type="button" class="mobile-tab active" data-view="overview" aria-label="总览" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>总览</span>
+    </button>
+    <button type="button" class="mobile-tab" data-view="accounts" aria-label="账号">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span>账号</span>
+    </button>
+    <button type="button" class="mobile-tab" data-view="cards" aria-label="卡密">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M7 14.5h3"/></svg><span>卡密</span>
+    </button>
+    <button type="button" class="mobile-tab" data-view="records" aria-label="解析记录">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 9h16M4 13h16M4 17h16M8 5v14"/></svg><span>记录</span>
+    </button>
+    <button type="button" class="mobile-tab" id="mobileMoreBtn" aria-label="更多后台页面" aria-expanded="false" aria-controls="mobileMoreMenu">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span>更多</span>
+    </button>
   </nav>
+  <div class="mobile-more-backdrop" id="mobileMoreBackdrop" hidden></div>
+  <div class="mobile-more-menu" id="mobileMoreMenu" role="menu" aria-label="更多后台页面" hidden>
+    <button type="button" class="mobile-more-item" data-view="transfers" role="menuitem"><span class="more-item-icon">↻</span><span>转存日志</span></button>
+    <button type="button" class="mobile-more-item" data-view="logs" role="menuitem"><span class="more-item-icon">≡</span><span>运行日志</span></button>
+    <button type="button" class="mobile-more-item" data-view="settings" role="menuitem"><span class="more-item-icon">⚙</span><span>网站设置</span></button>
+    <button type="button" class="mobile-more-item" data-view="password" role="menuitem"><span class="more-item-icon">⌑</span><span>修改密码</span></button>
+    <button type="button" class="mobile-more-item" data-view="about" role="menuitem"><span class="more-item-icon">ⓘ</span><span>关于</span></button>
+  </div>
 
   <aside class="sidebar">
     <div class="sidebar-brand">
@@ -102,6 +115,7 @@
       <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 4.6 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 11 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 11a2 2 0 1 1 0 4z"/></svg>
       <span>网站设置</span>
     </div>
+    <button type="button" class="nav-item" data-view="about"><span aria-hidden="true">ⓘ</span> 关于</button>
     <div class="nav-item" data-view="password">
       <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
       <span>修改密码</span>
@@ -303,6 +317,12 @@
         </section>
 
         <!-- ============ 网站设置 ============ -->
+        <section class="view" id="view-about">
+          <h2>baidu-pan-parser</h2>
+          <p style="margin:18px 0">当前版本 <strong id="localVersion">–</strong> · 本地定制版</p>
+          <p role="status" id="releaseStatus" style="margin-bottom:16px"></p>
+          <button type="button" class="btn btn-primary" id="checkRelease">检查更新</button> <a style="margin-left:12px" href="https://github.com/yzq313/baidu-pan-parser/releases" target="_blank" rel="noopener noreferrer">查看发布记录</a>
+        </section>
         <section class="view" id="view-settings">
           <div class="card">
             <h2 class="card-title">网站设置</h2>
@@ -409,6 +429,11 @@
         </select>
         <p class="field-hint" style="color:#666;font-size:13px;margin:4px 0 0">若 Cookie 来自浏览器 F12 Network，选「浏览器」；若来自手机客户端抓包，选对应平台</p>
       </div>
+      <div class="field" id="accSvipExpiryField" hidden>
+        <label class="field-label" for="accSvipExpiry">超级会员到期日（手动记录）</label>
+        <input type="date" class="input" id="accSvipExpiry" min="1900-01-01" max="9999-12-31">
+        <p class="tiny muted mt-8">按百度官方会员页填写；清空后保存可删除记录。账号检测会保留此日期。</p>
+      </div>
       <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary);cursor:pointer"><input type="checkbox" id="accDefault" style="width:14px;height:14px;accent-color:var(--blue)">设为默认账号（解析时优先使用）</label>
     </div>
     <div class="modal-foot">
@@ -421,6 +446,6 @@
 <div class="toast-wrap" id="toastWrap"></div>
 
 <script src="/shared.js"></script>
-<script src="/admin/app.js"></script>
+<script src="/admin/app.js?v=about3"></script>
 </body>
 </html>

@@ -79,7 +79,6 @@ router.post('/list', async (req, res) => {
     const { share, row } = await withAccountFailover(req, async (row, cookie) => {
       const share = await resolveShare(cookie, url, password, { ...dirContext(req.body), uaType: row.ua_type });
       markAccountUsed(row.id);
-      setAccountStatus(row.id, 'ok', 'Cookie 有效');
       const firstFile = share.files.find((f) => !f.isDir) || share.files[0];
       addLog({
         surl: share.surl,
@@ -256,7 +255,6 @@ router.post('/vip', async (req, res) => {
       const { share, row } = await withAccountFailover(req, async (row, cookie) => {
         const share = await resolveShare(cookie, url, password, { ...dirContext(bodyCtx), uaType: row.ua_type });
         markAccountUsed(row.id);
-        setAccountStatus(row.id, 'ok', 'Cookie 有效');
         return { share, row };
       }, 'browse');
       return res.json({ ok: true, message: 'VIP 文件列表读取成功', data: {

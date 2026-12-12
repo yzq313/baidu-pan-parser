@@ -143,11 +143,35 @@ const VIEW_TITLES = {
   cards: '卡密管理',
   records: '解析记录',
   logs: '运行日志',
+  about: '关于',
   settings: '网站设置',
   password: '修改密码',
 };
 
+function minimalCookie(input) {
+  const raw = String(input || '').trim().replace(/^cookie\s*:\s*/i, '');
+  if (/[\x00-\x1f\x7f]/.test(raw)) return '';
+  const fields = new Map();
+  for (const part of raw.split(';')) {
+    const match = /^(BDUSS|STOKEN|BAIDUID)=([^;\s]+)$/.exec(part.trim());
+    if (!match) continue;
+    if (fields.has(match[1]) && fields.get(match[1]) !== match[2]) return '';
+    fields.set(match[1],match[2]);
+  }
+  return Array.from(fields, ([k,v]) => k+'='+v).join('; ');
+}
+async function showAbout(check=false) {
+  const btn=$('checkRelease'), out=$('releaseStatus');
+  if(btn.disabled)return;
+  btn.disabled=true;out.textContent=check?'正在检查…':'读取版本中…';
+  try {
+    const {data}=await adminApi('/api/admin/accounts/about'+(check?'?check=1':''));
+    $('localVersion').textContent='v'+data.current;
+    out.textContent=!check?'尚未检查':data.failed?'无法获取 GitHub 版本，请稍后重试':(data.order>0?'发现新版本':data.order<0?'本地版本较新':'已是最新正式版')+' · '+data.latest;
+  } catch {out.textContent='检查失败，请重试';} finally {btn.disabled=false;}
+}
 function switchView(view) {
+  if(view==='about') showAbout();
   state.currentView = view;
   $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.view === view));
   $$('.mobile-tab[data-view]').forEach((n) => {
@@ -262,6 +286,9 @@ function renderAccounts() {
       ? `<span class="role-badge role-${a.role}" title="${escapeHtml(roleInfo[1])}">${roleInfo[0]}</span>`
       : '';
     const dotCls = a.enabled ? st[0] : 'warn';
+    if (a.status === 'verify_required' && a.lastFailure?.created_at) {
+      a = { ...a, statusMsg: (a.statusMsg || '下载待验证') + ' · 最近解析失败：' + a.lastFailure.created_at + (a.lastFailure.errno ? '（' + a.lastFailure.errno + '）' : '') };
+    }
     const dotTitle = a.enabled ? (a.statusMsg || st[1]) : '账号已停用，不参与解析';
     const checkMessage = a.statusMsg && a.status !== 'ok' ? `<div class="account-check-message is-error" role="status">${escapeHtml(a.statusMsg)}</div>` : (a.status === 'ok' && a.statusMsg ? `<div class="account-check-message is-ok" role="status">${escapeHtml(a.statusMsg)}</div>` : '<div class="account-check-message" role="status" hidden></div>');
     return `
@@ -430,7 +457,10 @@ function closeAccountModal() {
 
 /** 添加 / 编辑账号 */
 async function saveAccount() {
-  const cookie = $('accCookie').value.trim();
+  const rawCookie = $('accCookie').value.trim();
+  const cookie = minimalCookie(rawCookie);
+  if(rawCookie && !cookie) return toast('Cookie 格式错误或字段冲突','error');
+  $('accCookie').value = cookie;
   const name = $('accName').value.trim();
   const isDefault = $('accDefault').checked;
   const uaType = $('accUaType').value;
@@ -911,7 +941,7 @@ function bindEvents() {
         account.status = result.ok ? 'ok' : 'error';
         account.statusMsg = result.message;
       }
-      renderAccounts();
+      await loadAccounts();
     } catch (err) { toast(err.message, 'error'); }
     finally { setBtnLoading(btn, false); }
   });
@@ -926,6 +956,11 @@ function bindEvents() {
     finally { setBtnLoading(btn, false); }
   });
   // Cookie 变动后清空用户名输入
+  $('checkRelease').addEventListener('click',()=>showAbout(true));
+  $('accCookie').addEventListener('paste', e => {
+    const input=e.currentTarget;
+    setTimeout(()=>{const next=minimalCookie(input.value); if(next && /(?:^|; )BDUSS=/.test(next)) input.value=next;},0);
+  });
   $('accCookie').addEventListener('input', () => {
     $('accUsername').value = '';
   });

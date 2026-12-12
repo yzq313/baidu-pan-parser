@@ -356,6 +356,7 @@ export function publicAccount(row) {
     quotaUsed: row.quota_used,
     status: row.status,
     statusMsg: row.status_msg,
+    lastFailure: row.status === 'verify_required' ? db.prepare('SELECT created_at, errno FROM parse_logs WHERE account_id=? AND ok=0 ORDER BY id DESC LIMIT 1').get(row.id) : null,
     uaType: row.ua_type || 'browser',
     vipType: row.vip_type === undefined || row.vip_type === null ? -1 : Number(row.vip_type),
     enabled: row.enabled === undefined || row.enabled === null ? true : !!row.enabled,

@@ -125,8 +125,17 @@ const SHARE_CACHE_TTL = Math.max(0, Number(process.env.BP_SHARE_CACHE_TTL_MS ?? 
 const SHARE_CACHE_MAX = 200;
 const shareCache = new Map(); // key -> { value, ts }
 
-function shareCacheKey(surl, pwd, opts) {
-  return [surl, pwd, opts.dir || '', opts.shareid || '', opts.uk || ''].join('|');
+import { createHmac, randomBytes } from 'node:crypto';
+const cacheSecret = randomBytes(32);
+const scopes = new WeakMap();
+function scopedClient(cookie, uaType) {
+  const client = createClient(cookie, { uaType });
+  scopes.set(client, createHmac('sha256', cacheSecret).update(JSON.stringify([cookie, uaType])).digest('hex'));
+  return client;
+}
+function shareCacheKey(client, surl, pwd, opts) {
+  if (!scopes.has(client)) scopes.set(client, randomBytes(32).toString('hex'));
+  return JSON.stringify([scopes.get(client), surl, pwd, opts.dir || '', opts.shareid || '', opts.uk || '']);
 }
 
 function shareCacheGet(key) {
@@ -177,8 +186,9 @@ export async function fetchShareList(client, surl, password, opts = {}) {
   const { dir = '', shareid = '', uk = '', seckey = '' } = opts;
 
   // 命中缓存直接返回（同一分享+目录短时间内不重复打百度接口）
-  const cacheKey = shareCacheKey(surl, password, opts);
+  const cacheKey = shareCacheKey(client, surl, password, opts);
   const cached = shareCacheGet(cacheKey);
+  if (process.env.BP_CACHE_DEBUG === '1') console.info('[share-cache]', cached ? 'hit' : 'miss');
   if (cached) return { ...cached, files: cached.files.map((f) => ({ ...f })) };
 
   const body = qs.stringify({
@@ -345,7 +355,7 @@ export async function resolveShare(cookie, urlOrCode, password, opts = {}) {
   const { surl, password: urlPwd } = parseShareInput(urlOrCode);
   const pwd = (password || urlPwd || '').trim();
   const { uaType = 'browser', ...restOpts } = opts;
-  const client = createClient(cookie, { uaType });
+  const client = scopedClient(cookie, uaType);
 
   const share = await fetchShareList(client, surl, pwd, restOpts);
   return { ...share, password: pwd, surl };
@@ -361,7 +371,7 @@ export async function createDirectLink(cookie, urlOrCode, password, fsId, hooks 
   const { surl, password: urlPwd } = parseShareInput(urlOrCode);
   const pwd = (password || urlPwd || '').trim();
   const { uaType = 'browser', ...restCtx } = ctx;
-  const client = createClient(cookie, { uaType });
+  const client = scopedClient(cookie, uaType);
 
   const share = await fetchShareList(client, surl, pwd, restCtx);
   const target = fsId
@@ -411,7 +421,7 @@ export async function createDirectLinksBatch(cookie, urlOrCode, password, fsIds,
   const { surl, password: urlPwd } = parseShareInput(urlOrCode);
   const pwd = (password || urlPwd || '').trim();
   const { uaType = 'browser', ...restCtx } = ctx;
-  const client = createClient(cookie, { uaType });
+  const client = scopedClient(cookie, uaType);
 
   const share = await fetchShareList(client, surl, pwd, restCtx);
   const { sign, timestamp } = await fetchSign(client, surl, { shareid: share.shareid, uk: share.uk });

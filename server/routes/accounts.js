@@ -22,7 +22,17 @@ import { checkAccount } from '../baidu/account.js';
 
 const router = express.Router();
 
+function loginPatch(current, check) {
+  const login = check.ok ? '登录检测通过' : '登录检测未通过';
+  if (current?.status === 'verify_required') {
+    const reason = (current.statusMsg || '下载待验证').split(' | 登录检测')[0];
+    return { status: 'verify_required', status_msg: reason + ' | ' + login };
+  }
+  return { status: check.ok ? 'ok' : 'error', status_msg: login + '：' + check.message + '（未测试下载）' };
+}
 function normalizeCookie(raw) {
+  raw = minimalCookie(raw);
+  if (/[\x00-\x1f\x7f]/.test(raw) || !/(?:^|;)\s*BDUSS=[^;\s]+(?:\s*;|\s*$)/.test(raw)) return '';
   return String(raw || '')
     .split(';')
     .map((s) => s.trim())
@@ -30,6 +40,40 @@ function normalizeCookie(raw) {
     .join('; ');
 }
 
+function minimalCookie(input) {
+  const raw = String(input || '').trim().replace(/^cookie\s*:\s*/i, '');
+  if (/[\x00-\x1f\x7f]/.test(raw)) return '';
+  const fields = new Map();
+  for (const part of raw.split(';')) {
+    const match = /^(BDUSS|STOKEN|BAIDUID)=([^;\s]+)$/.exec(part.trim());
+    if (!match) continue;
+    if (fields.has(match[1]) && fields.get(match[1]) !== match[2]) return '';
+    fields.set(match[1],match[2]);
+  }
+  return Array.from(fields, ([k,v]) => k+'='+v).join('; ');
+}
+function compareVersion(a,b) {
+  const parse = v => { if (!/^v?\d+\.\d+\.\d+$/i.test(v)) throw Error('version'); return v.replace(/^v/i,'').split('.').map(Number); };
+  const x=parse(a), y=parse(b);
+  return x[0]-y[0] || x[1]-y[1] || x[2]-y[2];
+}
+async function aboutInfo(req,res) {
+  const data={ current: baseVersion };
+  if (req.query.check === '1') {
+    try {
+      const r=await fetch(releaseEndpoint,{signal:AbortSignal.timeout(8000),redirect:'error'});
+      if(!r.ok) throw Error('release');
+      const tag=(await r.json()).tag_name;
+      data.order=Math.sign(compareVersion(tag,baseVersion));
+      data.latest=tag;
+    } catch { data.failed=true; }
+  }
+  res.set('Cache-Control','no-store').json({ok:true,data});
+}
+import { readFileSync as readManifest } from 'node:fs';
+const baseVersion=JSON.parse(readManifest(new URL('../../package.json',import.meta.url),'utf8')).version;
+const releaseEndpoint='https://api.github.com/repos/yzq313/baidu-pan-parser/releases/latest';
+router.get('/about', aboutInfo);
 /** GET /api/admin/accounts */
 router.get('/', (req, res) => {
   const volume = accountParseVolume();
@@ -50,7 +94,8 @@ router.post('/check-all', async (req, res) => {
       if (acc.status === 'verify_required') continue; // 仅允许管理员验证后单独检测。
       const cookie = getAccountCookie(acc.id);
       const check = cookie ? await checkAccount(cookie) : { ok: false, message: 'Cookie 无法解密，请重新添加', data: null };
-      setAccountStatus(acc.id, check.ok ? 'ok' : 'error', check.message);
+      const result = loginPatch(getAccount(acc.id), check);
+      setAccountStatus(acc.id, result.status, result.status_msg);
       if (check.data) {
         updateAccount(acc.id, {
           username: check.data.username || acc.username || '',
@@ -121,7 +166,7 @@ router.post('/preview', async (req, res) => {
   try {
     const normalized = normalizeCookie(req.body?.cookie);
     if (!normalized) {
-      return res.status(400).json({ ok: false, message: '请填写百度网盘 Cookie' });
+      return res.status(400).json({ ok: false, message: 'Cookie 格式错误，请输入包含非空 BDUSS 的单行内容' });
     }
     if (!/BDUSS=/.test(normalized)) {
       return res.status(400).json({ ok: false, message: 'Cookie 中未找到 BDUSS 字段，请确认复制了完整 Cookie' });
@@ -154,7 +199,7 @@ router.post('/', async (req, res) => {
     const { name, cookie, username, is_default, ua_type } = req.body || {};
     const normalized = normalizeCookie(cookie);
     if (!normalized) {
-      return res.status(400).json({ ok: false, message: '请填写百度账号 Cookie' });
+      return res.status(400).json({ ok: false, message: 'Cookie 格式错误，请输入包含非空 BDUSS 的单行内容' });
     }
     if (!/BDUSS=/.test(normalized)) {
       return res.status(400).json({ ok: false, message: 'Cookie 中未找到 BDUSS 字段，请确认复制了完整 Cookie' });
@@ -174,8 +219,7 @@ router.post('/', async (req, res) => {
       avatar: info.avatar || '',
       quota_total: info.quotaTotal || 0,
       quota_used: info.quotaUsed || 0,
-      status: check.ok ? 'ok' : 'error',
-      status_msg: check.message,
+      ...loginPatch(null, check),
       is_default: is_default ? 1 : 0,
       ua_type: ua_type || 'browser',
       vip_type: check.ok ? (info.vipType ?? -1) : -1,
@@ -219,10 +263,11 @@ router.put('/:id', async (req, res) => {
     }
     if (req.body?.cookie !== undefined && String(req.body.cookie).trim()) {
       const normalized = normalizeCookie(req.body.cookie);
+      if (!normalized) return res.status(400).json({ ok: false, message: 'Cookie 格式错误，请输入包含非空 BDUSS 的单行内容' });
       const check = await checkAccount(normalized);
       patch.cookie = normalized;
-      patch.status = check.ok ? 'ok' : 'error';
-      patch.status_msg = check.ok ? `Cookie 已更新并验证通过（${check.message}）` : check.message;
+      const renewed = check.ok && normalized !== normalizeCookie(getAccountCookie(id));
+      Object.assign(patch, loginPatch(renewed ? null : getAccount(id), check));
       if (check.data) {
         patch.username = check.data.username || patch.username || existing.username || '';
         patch.bdstoken = check.data.bdstoken || existing.bdstoken;
@@ -252,10 +297,8 @@ router.post('/:id/check', async (req, res) => {
 
     const cookie = getAccountCookie(id);
     const check = await checkAccount(cookie);
-    setAccountStatus(id, check.ok ? 'ok' : 'error', check.message);
     const account = updateAccount(id, {
-      status: check.ok ? 'ok' : 'error',
-      status_msg: check.message,
+      ...loginPatch(getAccount(id), check),
       ...(check.data
         ? {
             username: check.data.username || row.username || '',
@@ -270,7 +313,7 @@ router.post('/:id/check', async (req, res) => {
     });
     res.json({
       ok: check.ok,
-      message: check.message,
+      message: account.statusMsg,
       data: account,
     });
   } catch (err) {
