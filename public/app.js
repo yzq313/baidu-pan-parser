@@ -64,6 +64,33 @@ function cleanShareUrlInput() {
   if (cleaned !== raw) input.value = cleaned;
 }
 
+/** VIP 链接变化时同步提取码；用户手动改过则不再覆盖 */
+function syncVipPwdFromUrl() {
+  const input = $('vipSharePwd');
+  if (!input) return;
+  const pwd = extractPwdFromUrl($('vipShareUrl')?.value || '');
+  if (pwd) {
+    if (!input.value || input.value === state.vipAutoPwd) {
+      input.value = pwd;
+      state.vipAutoPwd = pwd;
+    }
+  } else if (input.value === state.vipAutoPwd) {
+    input.value = '';
+    state.vipAutoPwd = '';
+  }
+}
+
+/** VIP 链接输入后自动清理：识别到 pwd 时仅保留到提取码为止，去掉 #hash 等尾部内容 */
+function cleanVipShareUrlInput() {
+  const input = $('vipShareUrl');
+  if (!input) return;
+  const raw = String(input.value || '');
+  const m = raw.match(/[?&]pwd=([^&#\s]+)/i);
+  if (!m) return;
+  const cleaned = raw.slice(0, m.index + m[0].length);
+  if (cleaned !== raw) input.value = cleaned;
+}
+
 function fileKind(name, isDir) {
   if (isDir) return 'dir';
   const ext = (String(name).split('.').pop() || '').toLowerCase();
@@ -544,6 +571,13 @@ function bindEvents() {
     cleanShareUrlInput();
   });
   $('sharePwd').addEventListener('input', () => { state.autoPwd = ''; });
+
+  // VIP 输入框监听
+  $('vipShareUrl').addEventListener('input', () => {
+    syncVipPwdFromUrl();
+    cleanVipShareUrlInput();
+  });
+  $('vipSharePwd').addEventListener('input', () => { state.vipAutoPwd = ''; });
   $('copyLinkBtn').addEventListener('click', () => copyText($('linkUrl').value));
   $('downloadBtn').addEventListener('click', () => {
     const dlink = $('linkUrl').value;
@@ -581,6 +615,7 @@ function bindEvents() {
 (async function init() {
   bindEvents();
   syncPwdFromUrl();
+  syncVipPwdFromUrl();
   await loadSite();
   renderGate();
   await checkHealth();
