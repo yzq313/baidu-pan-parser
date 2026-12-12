@@ -5,7 +5,14 @@
  */
 import { PAN_HOST, UA_BROWSER, UA_PAN, createClient, readJson, BaiduError } from './client.js';
 
-const HEADERS = { 'User-Agent': UA_BROWSER, Referer: `${PAN_HOST}/disk/main` };
+const HEADERS = {
+  'User-Agent': UA_BROWSER,
+  Referer: `${PAN_HOST}/disk/main`,
+  Accept: 'application/json, text/plain, */*',
+  'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+  'X-Requested-With': 'XMLHttpRequest',
+  'Cache-Control': 'no-cache',
+};
 const SHARE_RISK_ERRNOS = [-130, -20, 9019, 40];
 
 /** 会员状态文案：百度对非会员账号下载会限速 */
@@ -201,6 +208,10 @@ export async function checkAccount(cookie) {
             'User-Agent': UA_PAN,
             Referer: `${PAN_HOST}/disk/home`,
             'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/json, text/plain, */*',
+            'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Cache-Control': 'no-cache',
           },
         },
       );

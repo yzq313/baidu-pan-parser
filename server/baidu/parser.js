@@ -174,6 +174,11 @@ export async function fetchShareList(client, surl, password, opts = {}) {
           'User-Agent': UA_PAN,
           Referer: `${PAN_HOST}/disk/home`,
           'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json, text/plain, */*',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+          'X-Requested-With': 'XMLHttpRequest',
+          'Cache-Control': 'no-cache',
+          'Connection': 'keep-alive',
         },
       },
     );
@@ -254,6 +259,10 @@ export async function fetchSign(client, surl, ctx = {}) {
         headers: {
           'User-Agent': UA_SIGN,
           Referer: `${PAN_HOST}/s/${surl.replace(/^1/, '')}`,
+          Accept: 'application/json, text/plain, */*',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+          'X-Requested-With': 'XMLHttpRequest',
+          'Cache-Control': 'no-cache',
         },
       },
     );
@@ -317,6 +326,10 @@ export async function fetchDownloadLink(client, { sign, timestamp, seckey, share
           'User-Agent': UA_BROWSER,
           Referer: `${PAN_HOST}/disk/home`,
           'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json, text/plain, */*',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+          'X-Requested-With': 'XMLHttpRequest',
+          'Cache-Control': 'no-cache',
         },
       },
     );

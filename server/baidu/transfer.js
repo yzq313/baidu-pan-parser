@@ -70,6 +70,10 @@ export async function transferFiles(cookie, share, files) {
         'User-Agent': UA_BROWSER,
         Referer: `${PAN_HOST}/s/${share.surl.replace(/^1/, '')}`,
         'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json, text/plain, */*',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        'X-Requested-With': 'XMLHttpRequest',
+        'Cache-Control': 'no-cache',
       },
     },
   );
@@ -127,6 +131,10 @@ export async function getOwnedFileDlink(cookie, fsId) {
       headers: {
         'User-Agent': UA_BROWSER,
         Referer: `${PAN_HOST}/disk/main`,
+        Accept: 'application/json, text/plain, */*',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        'X-Requested-With': 'XMLHttpRequest',
+        'Cache-Control': 'no-cache',
       },
     });
     const data = await readJson(res, '获取网盘直链');
@@ -222,6 +230,10 @@ export async function deleteTransferredFiles(cookie, fsIds = []) {
         'User-Agent': UA_BROWSER,
         Referer: `${PAN_HOST}/disk/main`,
         'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json, text/plain, */*',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        'X-Requested-With': 'XMLHttpRequest',
+        'Cache-Control': 'no-cache',
       },
     },
   );
